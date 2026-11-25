@@ -31,10 +31,10 @@ db.connect(err => {
     }
     console.log('✅ Connected to MySQL Server on port 3306 successfully!');
 
-    db.query('CREATE DATABASE IF NOT EXISTS gharsa_app_db;', (createErr) => {
+    db.query('CREATE DATABASE IF NOT EXISTS gharsa_db;', (createErr) => {
         if (createErr) return;
 
-        db.query('USE gharsa_app_db;', (useErr) => {
+        db.query('USE gharsa_db;', (useErr) => {
             if (useErr) return;
 
             db.query(`
@@ -235,7 +235,7 @@ app.post('/api/rents/pay', (req, res) => {
 
 // 10. Get All Tenants (role = RESIDENT) API
 app.get('/api/tenants', (req, res) => {
-    db.query('USE gharsa_app_db;', () => {
+    db.query('USE gharsa_db;', () => {
         const query = `
             SELECT u.*,
                    IFNULL(r.status, 'PENDING') AS rentStatus
@@ -257,7 +257,7 @@ app.post('/api/tenants/add', (req, res) => {
     const cleanEmail = email ? email.trim().lowercase() : `${phone}@gharsa.user`;
     const defaultPassword = 'tenantPassword123';
 
-    db.query('USE gharsa_app_db;', () => {
+    db.query('USE gharsa_db;', () => {
         const query = `
             INSERT INTO users (email, password, name, role, roomNumber, mobile, address, emergencyContact, joiningDate, bedNumber, status, monthlyRent)
             VALUES (?, ?, ?, 'RESIDENT', ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
@@ -283,7 +283,7 @@ app.post('/api/tenants/add', (req, res) => {
 app.post('/api/tenants/edit', (req, res) => {
     const { email, name, phone, address, emergencyContact, joiningDate, roomNumber, bedNumber, monthlyRent, status } = req.body;
 
-    db.query('USE gharsa_app_db;', () => {
+    db.query('USE gharsa_db;', () => {
         const query = `
             UPDATE users
             SET name = ?, mobile = ?, address = ?, emergencyContact = ?, joiningDate = ?, roomNumber = ?, bedNumber = ?, monthlyRent = ?, status = ?
@@ -299,7 +299,7 @@ app.post('/api/tenants/edit', (req, res) => {
 // 13. Set Tenant Status API
 app.post('/api/tenants/status', (req, res) => {
     const { email, status } = req.body;
-    db.query('USE gharsa_app_db;', () => {
+    db.query('USE gharsa_db;', () => {
         const query = 'UPDATE users SET status = ? WHERE email = ?';
         db.query(query, [status, email], (err, result) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -310,7 +310,7 @@ app.post('/api/tenants/status', (req, res) => {
 
 // 14. Get Rooms API
 app.get('/api/rooms', (req, res) => {
-    db.query('USE gharsa_app_db;', () => {
+    db.query('USE gharsa_db;', () => {
         const roomQuery = 'SELECT * FROM rooms ORDER BY roomNumber ASC';
         db.query(roomQuery, (err, rooms) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -336,7 +336,7 @@ app.get('/api/rooms', (req, res) => {
 // 15. Add Room API
 app.post('/api/rooms', (req, res) => {
     const { roomNumber, floor, capacity, rentPerBed, acType } = req.body;
-    db.query('USE gharsa_app_db;', () => {
+    db.query('USE gharsa_db;', () => {
         const query = 'INSERT INTO rooms (roomNumber, floor, capacity, rentPerBed, acType) VALUES (?, ?, ?, ?, ?)';
         db.query(query, [roomNumber, floor, capacity, rentPerBed, acType || 'NON_AC'], (err, result) => {
             if (err) return res.status(500).json({ error: err.message });
