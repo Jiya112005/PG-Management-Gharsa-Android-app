@@ -1,0 +1,9 @@
+com.example.gharsa.core.database-pngs-0 D:\MAD Project\core\database\build\generated\res\pngs\debug
+com.example.gharsa.core.database-updated_navigation_xml-1 D:\MAD Project\core\database\build\generated\updated_navigation_xml\debug
+com.example.gharsa.core.database-mergeDebugResources-2 D:\MAD Project\core\database\build\intermediates\incremental\debug\mergeDebugResources\merged.dir
+com.example.gharsa.core.database-mergeDebugResources-3 D:\MAD Project\core\database\build\intermediates\incremental\debug\mergeDebugResources\stripped.dir
+com.example.gharsa.core.database-debug-4 D:\MAD Project\core\database\build\intermediates\merged_res\debug\mergeDebugResources
+com.example.gharsa.core.database-debug-5 D:\MAD Project\core\database\build\intermediates\packaged_res\debug\packageDebugResources
+com.example.gharsa.core.database-debug-6 D:\MAD Project\core\database\src\debug\res
+com.example.gharsa.core.database-main-7 D:\MAD Project\core\database\src\main\res
+gradleHome-0 C:\Users\jiyad\.gradle

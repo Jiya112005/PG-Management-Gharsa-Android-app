@@ -34,7 +34,8 @@ import kotlinx.coroutines.delay
 fun LoginScreen(
     viewModel: AuthViewModel,
     onNavigateToSignUp: () -> Unit,
-    onNavigateToMobileLogin: () -> Unit
+    onNavigateToMobileLogin: () -> Unit,
+    onNavigateToGuestWelcome: () -> Unit
 ) {
     val scrollState = rememberScrollState()
 
@@ -145,7 +146,7 @@ fun LoginScreen(
 
                 // Welcome Editorial Message
                 Text(
-                    text = "Welcome Back",
+                    text = "Welcome Resident",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -156,75 +157,6 @@ fun LoginScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp, bottom = 24.dp)
                 )
-
-                // Persona Switcher Chip / Role Preview
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        val isResident = viewModel.userRole == UserRole.RESIDENT
-                        Surface(
-                            modifier = Modifier.weight(1.5f),
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isResident) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-                            shadowElevation = if (isResident) 2.dp else 0.dp,
-                            onClick = { viewModel.selectRole(UserRole.RESIDENT) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Bed,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = if (isResident) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Resident / Tenant",
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isResident) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isResident) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier.weight(1.5f),
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (!isResident) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-                            shadowElevation = if (!isResident) 2.dp else 0.dp,
-                            onClick = { viewModel.selectRole(UserRole.MANAGER) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Domain,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = if (!isResident) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Property Owner",
-                                    fontSize = 13.sp,
-                                    fontWeight = if (!isResident) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (!isResident) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
@@ -321,7 +253,7 @@ fun LoginScreen(
                             Text(text = "Remember login", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
-                        TextButton(onClick = { viewModel.showToast("Demo credentials: Use prefilled accounts or sign up!") }) {
+                        TextButton(onClick = { viewModel.showForgotPasswordDialog = true }) {
                             Text(text = "Forgot Password?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
@@ -387,6 +319,22 @@ fun LoginScreen(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Guest Room Availability Explorer Button
+                OutlinedButton(
+                    onClick = onNavigateToGuestWelcome,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)
+                ) {
+                    Icon(Icons.Default.MeetingRoom, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = "Explore Available Rooms (Guest View)", fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // Resident Quick Community Showcase Card
@@ -449,6 +397,76 @@ fun LoginScreen(
                         Text(text = "256-bit Encrypted & Campus Auth Protected", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+
+            // Forgot Password Dialog
+            if (viewModel.showForgotPasswordDialog) {
+                var forgotError by remember { mutableStateOf<String?>(null) }
+                AlertDialog(
+                    onDismissRequest = { viewModel.showForgotPasswordDialog = false },
+                    title = { Text(if (viewModel.forgotStep == 1) "Forgot Password" else "Reset Password") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (viewModel.forgotStep == 1) {
+                                Text("Enter your registered email address or mobile number to receive a password reset OTP and reset link.")
+                                OutlinedTextField(
+                                    value = viewModel.forgotIdentifier,
+                                    onValueChange = { viewModel.forgotIdentifier = it },
+                                    label = { Text("Email or Mobile") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            } else {
+                                Text("Enter the 4-digit OTP sent to your account (Demo OTP: 8421) and your new password.")
+                                OutlinedTextField(
+                                    value = viewModel.forgotOtpInput,
+                                    onValueChange = { viewModel.forgotOtpInput = it },
+                                    label = { Text("OTP (8421)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = viewModel.newPasswordInput,
+                                    onValueChange = { viewModel.newPasswordInput = it },
+                                    label = { Text("New Password (min 6 chars)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation()
+                                )
+                            }
+
+                            if (forgotError != null) {
+                                Text(text = forgotError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            forgotError = null
+                            if (viewModel.forgotStep == 1) {
+                                viewModel.requestForgotPasswordOtp(viewModel.forgotIdentifier) { err ->
+                                    forgotError = err
+                                }
+                            } else {
+                                viewModel.verifyAndResetPassword(viewModel.forgotOtpInput, viewModel.newPasswordInput, {
+                                    viewModel.showToast("Password reset successful!")
+                                }, { err ->
+                                    forgotError = err
+                                })
+                            }
+                        }) {
+                            Text(if (viewModel.forgotStep == 1) "Send OTP & Link" else "Reset Password")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            viewModel.showForgotPasswordDialog = false
+                            viewModel.forgotStep = 1
+                        }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
             }
 
             // Toast Snackbar Overlay

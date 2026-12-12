@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.example.gharsa.ui.screens.DashboardScreen
+import com.example.gharsa.ui.screens.GuestWelcomeScreen
 import com.example.gharsa.ui.screens.LoginScreen
 import com.example.gharsa.ui.screens.MobileLoginScreen
 import com.example.gharsa.ui.screens.ProfileScreen
@@ -18,9 +19,10 @@ import com.example.gharsa.ui.screens.SignUpScreen
 import com.example.gharsa.ui.screens.TenantManagementScreen
 import com.example.gharsa.ui.theme.GharSaTheme
 import com.example.gharsa.viewmodel.AuthViewModel
+import com.example.gharsa.viewmodel.UserRole
 
 enum class Screen {
-    LOGIN, SIGN_UP, MOBILE_LOGIN, PROFILE, DASHBOARD, TENANT_MANAGEMENT, ROOM_MANAGEMENT
+    LOGIN, SIGN_UP, MOBILE_LOGIN, PROFILE, DASHBOARD, TENANT_MANAGEMENT, ROOM_MANAGEMENT, GUEST_WELCOME
 }
 
 class MainActivity : ComponentActivity() {
@@ -42,10 +44,17 @@ class MainActivity : ComponentActivity() {
                                 viewModel = authViewModel,
                                 onBack = { currentScreen = Screen.DASHBOARD }
                             )
-                            Screen.TENANT_MANAGEMENT -> TenantManagementScreen(
-                                viewModel = authViewModel,
-                                onBack = { currentScreen = Screen.DASHBOARD }
-                            )
+                            Screen.TENANT_MANAGEMENT -> {
+                                if (authViewModel.userRole == UserRole.MANAGER) {
+                                    TenantManagementScreen(
+                                        viewModel = authViewModel,
+                                        onBack = { currentScreen = Screen.DASHBOARD }
+                                    )
+                                } else {
+                                    authViewModel.showToast("Access Denied: Manager privileges required for Tenant Directory.")
+                                    currentScreen = Screen.DASHBOARD
+                                }
+                            }
                             Screen.ROOM_MANAGEMENT -> RoomManagementScreen(
                                 viewModel = authViewModel,
                                 onBack = { currentScreen = Screen.DASHBOARD }
@@ -62,7 +71,8 @@ class MainActivity : ComponentActivity() {
                             Screen.LOGIN -> LoginScreen(
                                 viewModel = authViewModel,
                                 onNavigateToSignUp = { currentScreen = Screen.SIGN_UP },
-                                onNavigateToMobileLogin = { currentScreen = Screen.MOBILE_LOGIN }
+                                onNavigateToMobileLogin = { currentScreen = Screen.MOBILE_LOGIN },
+                                onNavigateToGuestWelcome = { currentScreen = Screen.GUEST_WELCOME }
                             )
                             Screen.SIGN_UP -> SignUpScreen(
                                 viewModel = authViewModel,
@@ -72,10 +82,16 @@ class MainActivity : ComponentActivity() {
                                 viewModel = authViewModel,
                                 onBackToEmailLogin = { currentScreen = Screen.LOGIN }
                             )
+                            Screen.GUEST_WELCOME -> GuestWelcomeScreen(
+                                viewModel = authViewModel,
+                                onNavigateToLogin = { currentScreen = Screen.LOGIN },
+                                onNavigateToSignUp = { currentScreen = Screen.SIGN_UP }
+                            )
                             else -> LoginScreen(
                                 viewModel = authViewModel,
                                 onNavigateToSignUp = { currentScreen = Screen.SIGN_UP },
-                                onNavigateToMobileLogin = { currentScreen = Screen.MOBILE_LOGIN }
+                                onNavigateToMobileLogin = { currentScreen = Screen.MOBILE_LOGIN },
+                                onNavigateToGuestWelcome = { currentScreen = Screen.GUEST_WELCOME }
                             )
                         }
                     }

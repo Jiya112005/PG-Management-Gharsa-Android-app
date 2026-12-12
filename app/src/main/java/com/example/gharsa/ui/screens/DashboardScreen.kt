@@ -153,14 +153,16 @@ fun DashboardScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         shadowElevation = 1.dp
                     ) {
+                        val rent = viewModel.rents.firstOrNull()
+                        val rentAmount = rent?.amount ?: "6000"
+                        val isPaid = rent?.status == "PAID"
+
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Default.Payment, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Text(text = "Monthly Rent Status", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                 }
-                                val rent = viewModel.rents.firstOrNull()
-                                val isPaid = rent?.status == "PAID"
                                 Surface(shape = CircleShape, color = if (isPaid) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer) {
                                     Text(
                                         text = rent?.status ?: "DUE",
@@ -172,9 +174,8 @@ fun DashboardScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text(text = "₹8,500 / month (Includes Wi-Fi, Water & Electricity)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(text = "₹$rentAmount / month (Includes Wi-Fi, Water & Electricity)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.height(12.dp))
-                            val rent = viewModel.rents.firstOrNull()
                             if (rent != null && rent.status != "PAID") {
                                 Button(
                                     onClick = { viewModel.payRent(rent.id) },
@@ -184,7 +185,7 @@ fun DashboardScreen(
                                 ) {
                                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondary, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = "Pay Rent ₹8,500 Now", color = MaterialTheme.colorScheme.onSecondary)
+                                    Text(text = "Pay Rent ₹$rentAmount Now", color = MaterialTheme.colorScheme.onSecondary)
                                 }
                             } else {
                                 Button(

@@ -380,9 +380,55 @@ fun AddTenantDialog(
     var monthlyRent by remember { mutableStateOf("6000") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    var createdCredentials by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+
+    if (createdCredentials != null) {
+        val (credEmail, credPass) = createdCredentials!!
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Tenant Onboarded Successfully!", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Share these login credentials with the resident so they can sign in to their GharSa portal:", fontSize = 13.sp)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Login ID / Email: $credEmail", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Initial Password: $credPass", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
+                            Text("Assigned Room: Room $roomNumber ($bedNumber)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString("GharSa PG Login Details:\nLogin ID: $credEmail\nPassword: $credPass\nRoom: $roomNumber ($bedNumber)"))
+                            viewModel.showToast("Credentials copied to clipboard!")
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Copy")
+                    }
+                    Button(onClick = onDismiss) {
+                        Text("Done")
+                    }
+                }
+            }
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add New Tenant", fontWeight = FontWeight.Bold) },
+        title = { Text("Add New Tenant & Generate Login", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -476,13 +522,15 @@ fun AddTenantDialog(
                             roomNumber = roomNumber,
                             bedNumber = bedNumber,
                             monthlyRent = monthlyRent,
-                            onSuccess = onDismiss,
+                            onSuccess = { createdEmail, createdPass ->
+                                createdCredentials = Pair(createdEmail, createdPass)
+                            },
                             onError = { errorMsg = it }
                         )
                     }
                 }
             ) {
-                Text("Save Tenant")
+                Text("Onboard & Generate Login")
             }
         },
         dismissButton = {

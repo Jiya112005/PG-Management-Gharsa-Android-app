@@ -1,0 +1,8 @@
+com.example.gharsa.manager-pngs-0 D:\MAD Project\apps\manager\build\generated\res\pngs\debug
+com.example.gharsa.manager-updated_navigation_xml-1 D:\MAD Project\apps\manager\build\generated\updated_navigation_xml\debug
+com.example.gharsa.manager-packageDebugResources-2 D:\MAD Project\apps\manager\build\intermediates\incremental\debug\packageDebugResources\merged.dir
+com.example.gharsa.manager-packageDebugResources-3 D:\MAD Project\apps\manager\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
+com.example.gharsa.manager-debug-4 D:\MAD Project\apps\manager\build\intermediates\merged_res\debug\mergeDebugResources
+com.example.gharsa.manager-debug-5 D:\MAD Project\apps\manager\src\debug\res
+com.example.gharsa.manager-main-6 D:\MAD Project\apps\manager\src\main\res
+gradleHome-0 C:\Users\jiyad\.gradle

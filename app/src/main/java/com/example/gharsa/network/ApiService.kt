@@ -49,6 +49,28 @@ data class OtpResponse(
     @SerializedName("demoOtp") val demoOtp: String?
 )
 
+data class ForgotPasswordRequest(
+    @SerializedName("identifier") val identifier: String
+)
+
+data class ForgotPasswordResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("message") val message: String?,
+    @SerializedName("email") val email: String?,
+    @SerializedName("debugOtp") val debugOtp: String?
+)
+
+data class ResetPasswordRequest(
+    @SerializedName("email") val email: String,
+    @SerializedName("otp") val otp: String,
+    @SerializedName("newPassword") val newPassword: String
+)
+
+data class GeneralResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("message") val message: String?
+)
+
 data class TicketDto(
     @SerializedName("id") val id: Long,
     @SerializedName("residentEmail") val residentEmail: String,
@@ -174,6 +196,12 @@ interface ApiService {
 
     @POST("api/verify-otp")
     suspend fun verifyOtp(@Body request: VerifyOtpRequest): Response<UserResponse>
+
+    @POST("api/forgot-password")
+    suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Response<ForgotPasswordResponse>
+
+    @POST("api/reset-password")
+    suspend fun resetPassword(@Body request: ResetPasswordRequest): Response<GeneralResponse>
 
     @GET("api/tickets")
     suspend fun getTickets(@Query("email") email: String): Response<List<TicketDto>>

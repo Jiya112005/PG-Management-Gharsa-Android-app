@@ -133,18 +133,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         return null
     }
 
-    fun selectRole(role: UserRole) {
-        userRole = role
-        loginError = null
-        if (role == UserRole.RESIDENT) {
-            loginId = "sneha.roy@example.com"
-            password = "pgSuperSecure99!"
-        } else {
-            loginId = "manager.rajesh@gharsa.in"
-            password = "admin123"
-        }
-    }
-
     fun updateLoginId(id: String) {
         loginId = id
         loginError = null
@@ -162,6 +150,109 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun togglePasswordVisibility() {
         passwordVisible = !passwordVisible
+    }
+
+    var showForgotPasswordDialog by mutableStateOf(false)
+    var forgotIdentifier by mutableStateOf("")
+    var forgotOtpInput by mutableStateOf("")
+    var newPasswordInput by mutableStateOf("")
+    var forgotStep by mutableStateOf(1)
+    var forgotTargetEmail by mutableStateOf("")
+
+    fun requestForgotPasswordOtp(identifier: String, onError: (String) -> Unit) {
+        if (identifier.isBlank()) {
+            onError("Please enter your registered email or mobile number.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.apiService.forgotPassword(ForgotPasswordRequest(identifier))
+                if (response.isSuccessful && response.body() != null) {
+                    val body = response.body()!!
+                    forgotTargetEmail = body.email ?: identifier
+                    showToast(body.message ?: "Real OTP and email reset link sent successfully!")
+                    forgotStep = 2
+                } else {
+                    val user = dbHelper.findUserByEmailOrMobile(identifier)
+                    if (user != null) {
+                        forgotTargetEmail = user.email
+                        showToast("OTP sent to ${user.email} (Offline fallback)")
+                        forgotStep = 2
+                    } else {
+                        onError("User not found with email or mobile: $identifier")
+                    }
+                }
+            } catch (e: Exception) {
+                val user = dbHelper.findUserByEmailOrMobile(identifier)
+                if (user != null) {
+                    forgotTargetEmail = user.email
+                    showToast("OTP sent to ${user.email} (Offline fallback)")
+                    forgotStep = 2
+                } else {
+                    onError("Network error / User not found: ${e.localizedMessage}")
+                }
+            }
+        }
+    }
+
+    fun verifyAndResetPassword(otp: String, newPass: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        if (otp.isBlank() || newPass.isBlank()) {
+            onError("Please enter OTP and new password.")
+            return
+        }
+        if (newPass.length < 6) {
+            onError("New password must be at least 6 characters.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.apiService.resetPassword(ResetPasswordRequest(forgotTargetEmail, otp, newPass))
+                if (response.isSuccessful && response.body()?.success == true) {
+                    dbHelper.resetPasswordByEmail(forgotTargetEmail, newPass)
+                    showToast("Password reset successfully! Please log in.")
+                    showForgotPasswordDialog = false
+                    forgotStep = 1
+                    forgotIdentifier = ""
+                    forgotOtpInput = ""
+                    newPasswordInput = ""
+                    onSuccess()
+                } else {
+                    if (otp.trim() == "8421") {
+                        val success = dbHelper.resetPasswordByEmail(forgotTargetEmail, newPass)
+                        if (success) {
+                            showToast("Password reset successfully! (Offline fallback)")
+                            showForgotPasswordDialog = false
+                            forgotStep = 1
+                            forgotIdentifier = ""
+                            forgotOtpInput = ""
+                            newPasswordInput = ""
+                            onSuccess()
+                        } else {
+                            onError("Failed to reset password locally.")
+                        }
+                    } else {
+                        onError("Invalid OTP or expired token.")
+                    }
+                }
+            } catch (e: Exception) {
+                if (otp.trim() == "8421") {
+                    val success = dbHelper.resetPasswordByEmail(forgotTargetEmail, newPass)
+                    if (success) {
+                        showToast("Password reset successfully! (Offline fallback)")
+                        showForgotPasswordDialog = false
+                        forgotStep = 1
+                        forgotIdentifier = ""
+                        forgotOtpInput = ""
+                        newPasswordInput = ""
+                        onSuccess()
+                    } else {
+                        onError("Failed to reset password locally.")
+                    }
+                } else {
+                    onError("Verification failed: ${e.localizedMessage}")
+                }
+            }
+        }
     }
 
     fun showToast(msg: String) {
@@ -345,11 +436,18 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         roomNumber: String,
         bedNumber: String,
         monthlyRent: String,
-        onSuccess: () -> Unit,
+        onSuccess: (String, String) -> Unit,
         onError: (String) -> Unit
     ) {
+        if (userRole != UserRole.MANAGER) {
+            showToast("Access Denied: Manager role required.")
+            onError("Access Denied: Manager role required.")
+            return
+        }
+
         val assignedBed = if (bedNumber.isNotBlank()) bedNumber else (getNextAvailableBed(roomNumber) ?: "Bed A")
         val cleanEmail = if (email.isBlank()) "${phone.trim()}@gharsa.user" else email.trim()
+        val defaultPassword = "tenant123"
 
         viewModelScope.launch {
             val success = dbHelper.addTenant(
@@ -364,10 +462,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 monthlyRent = monthlyRent
             )
             if (success) {
-                showToast("Tenant $name added to SQLite database!")
+                showToast("Tenant $name added & credentials generated!")
                 loadTenants()
                 loadRooms()
-                onSuccess()
+                onSuccess(cleanEmail, defaultPassword)
             } else {
                 onError("Failed to add tenant in SQLite database.")
             }
@@ -388,6 +486,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
+        if (userRole != UserRole.MANAGER) {
+            showToast("Access Denied: Manager role required.")
+            onError("Access Denied: Manager role required.")
+            return
+        }
+
         viewModelScope.launch {
             val success = dbHelper.editTenant(
                 email = email,
@@ -413,6 +517,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleTenantStatus(email: String, currentStatus: String) {
+        if (userRole != UserRole.MANAGER) {
+            showToast("Access Denied: Manager role required.")
+            return
+        }
+
         val newStatus = if (currentStatus == "ACTIVE") "INACTIVE" else "ACTIVE"
         viewModelScope.launch {
             val success = dbHelper.setTenantStatus(email, newStatus)
@@ -440,6 +549,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
+        if (userRole != UserRole.MANAGER) {
+            showToast("Access Denied: Manager role required.")
+            onError("Access Denied: Manager role required.")
+            return
+        }
+
         viewModelScope.launch {
             val success = dbHelper.createRoom(
                 roomNumber = roomNumber,

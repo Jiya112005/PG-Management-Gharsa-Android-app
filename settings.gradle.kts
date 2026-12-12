@@ -24,3 +24,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "Gharsa"
 include(":app")
+include(":core:model")
+include(":core:database")
+include(":apps:manager")
+include(":apps:resident")

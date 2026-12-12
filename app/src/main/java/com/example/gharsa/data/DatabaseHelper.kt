@@ -10,6 +10,7 @@ import com.example.gharsa.viewmodel.Room
 import com.example.gharsa.viewmodel.RoomResident
 import com.example.gharsa.viewmodel.Tenant
 import com.example.gharsa.viewmodel.Ticket
+import java.security.MessageDigest
 
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
@@ -162,10 +163,15 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         insertTicketRaw(db, "sneha.roy@example.com", "Water Heater Leakage", "Geyser leaking water in bathroom 304", "IN_PROGRESS", "2024-03-01")
     }
 
+    private fun hashPassword(password: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(password.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
     private fun insertUserRaw(db: SQLiteDatabase, email: String, pass: String, name: String, role: String, room: String, mobile: String) {
         val cv = ContentValues().apply {
             put(KEY_USER_EMAIL, email)
-            put(KEY_USER_PASSWORD, pass)
+            put(KEY_USER_PASSWORD, hashPassword(pass))
             put(KEY_USER_NAME, name)
             put(KEY_USER_ROLE, role)
             put(KEY_USER_ROOM, room)
@@ -229,11 +235,12 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     fun loginUser(email: String, pass: String): UserResponse? {
         val db = this.readableDatabase
+        val hashedPass = hashPassword(pass)
         val cursor = db.query(
             TABLE_USERS,
             arrayOf(KEY_USER_EMAIL, KEY_USER_NAME, KEY_USER_ROLE, KEY_USER_ROOM, KEY_USER_MOBILE),
             "$KEY_USER_EMAIL=? AND $KEY_USER_PASSWORD=?",
-            arrayOf(email.trim(), pass),
+            arrayOf(email.trim(), hashedPass),
             null, null, null
         )
         return if (cursor.moveToFirst()) {
@@ -282,7 +289,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         val db = this.writableDatabase
         val cv = ContentValues().apply {
             put(KEY_USER_EMAIL, email.trim().lowercase())
-            put(KEY_USER_PASSWORD, pass)
+            put(KEY_USER_PASSWORD, hashPassword(pass))
             put(KEY_USER_NAME, name)
             put(KEY_USER_ROLE, role)
             put(KEY_USER_ROOM, roomNumber)
@@ -299,22 +306,71 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(KEY_USER_MOBILE, mobile)
             put(KEY_USER_ROOM, roomNumber)
             if (pass.isNotBlank()) {
-                put(KEY_USER_PASSWORD, pass)
+                put(KEY_USER_PASSWORD, hashPassword(pass))
             }
         }
         db.update(TABLE_USERS, cv, "$KEY_USER_EMAIL=?", arrayOf(email))
-        return loginUser(email, pass.ifBlank { fetchUserPassword(email) })
+        return getUserByEmail(email)
     }
 
-    private fun fetchUserPassword(email: String): String {
+    fun getUserByEmail(email: String): UserResponse? {
         val db = this.readableDatabase
-        val cursor = db.query(TABLE_USERS, arrayOf(KEY_USER_PASSWORD), "$KEY_USER_EMAIL=?", arrayOf(email), null, null, null)
-        var pass = ""
-        if (cursor.moveToFirst()) {
-            pass = cursor.getString(0)
+        val cursor = db.query(
+            TABLE_USERS,
+            arrayOf(KEY_USER_EMAIL, KEY_USER_NAME, KEY_USER_ROLE, KEY_USER_ROOM, KEY_USER_MOBILE),
+            "$KEY_USER_EMAIL=?",
+            arrayOf(email.trim()),
+            null, null, null
+        )
+        return if (cursor.moveToFirst()) {
+            val user = UserResponse(
+                email = cursor.getString(0),
+                name = cursor.getString(1),
+                role = cursor.getString(2),
+                roomNumber = cursor.getString(3),
+                mobile = cursor.getString(4)
+            )
+            cursor.close()
+            user
+        } else {
+            cursor.close()
+            null
         }
-        cursor.close()
-        return pass
+    }
+
+    fun findUserByEmailOrMobile(identifier: String): UserResponse? {
+        val db = this.readableDatabase
+        val query = "$KEY_USER_EMAIL=? OR $KEY_USER_MOBILE=?"
+        val cursor = db.query(
+            TABLE_USERS,
+            arrayOf(KEY_USER_EMAIL, KEY_USER_NAME, KEY_USER_ROLE, KEY_USER_ROOM, KEY_USER_MOBILE),
+            query,
+            arrayOf(identifier.trim(), identifier.trim()),
+            null, null, null
+        )
+        return if (cursor.moveToFirst()) {
+            val user = UserResponse(
+                email = cursor.getString(0),
+                name = cursor.getString(1),
+                role = cursor.getString(2),
+                roomNumber = cursor.getString(3),
+                mobile = cursor.getString(4)
+            )
+            cursor.close()
+            user
+        } else {
+            cursor.close()
+            null
+        }
+    }
+
+    fun resetPasswordByEmail(email: String, newPass: String): Boolean {
+        val db = this.writableDatabase
+        val cv = ContentValues().apply {
+            put(KEY_USER_PASSWORD, hashPassword(newPass))
+        }
+        val count = db.update(TABLE_USERS, cv, "$KEY_USER_EMAIL=?", arrayOf(email.trim()))
+        return count > 0
     }
 
     fun getAllTenants(): List<Tenant> {
