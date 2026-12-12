@@ -1,9 +1,9 @@
 -- Merging decision tree log ---
 manifest
-ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:1-16:12
-INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:1-16:12
-INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:1-16:12
-INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:1-16:12
+ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:1-20:12
+INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:1-20:12
+INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:1-20:12
+INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:1-20:12
 MERGED from [:core:database] D:\MAD Project\core\database\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:2:1-7:12
 MERGED from [:core:model] D:\MAD Project\core\model\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:2:1-7:12
 MERGED from [com.google.android.material:material:1.10.0] C:\Users\jiyad\.gradle\caches\9.6.0\transforms\924332bb22d05d39b3a372de92e6eb1c\transformed\material-1.10.0\AndroidManifest.xml:17:1-24:12
@@ -81,9 +81,13 @@ MERGED from [androidx.print:print:1.0.0] C:\Users\jiyad\.gradle\caches\9.6.0\tra
 		INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml
 	xmlns:android
 		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:1:11-69
+uses-permission#android.permission.INTERNET
+ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:3:5-67
+	android:name
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:3:22-64
 application
-ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:2:5-15:19
-INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:2:5-15:19
+ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:5:5-19:19
+INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:5:5-19:19
 MERGED from [com.google.android.material:material:1.10.0] C:\Users\jiyad\.gradle\caches\9.6.0\transforms\924332bb22d05d39b3a372de92e6eb1c\transformed\material-1.10.0\AndroidManifest.xml:22:5-20
 MERGED from [com.google.android.material:material:1.10.0] C:\Users\jiyad\.gradle\caches\9.6.0\transforms\924332bb22d05d39b3a372de92e6eb1c\transformed\material-1.10.0\AndroidManifest.xml:22:5-20
 MERGED from [androidx.constraintlayout:constraintlayout:2.0.1] C:\Users\jiyad\.gradle\caches\9.6.0\transforms\18c6d28e0d2b6db1d99a62812e3368a9\transformed\constraintlayout-2.0.1\AndroidManifest.xml:9:5-20
@@ -105,29 +109,31 @@ MERGED from [androidx.startup:startup-runtime:1.1.1] C:\Users\jiyad\.gradle\cach
 	android:appComponentFactory
 		ADDED from [androidx.core:core:1.13.0] C:\Users\jiyad\.gradle\caches\9.6.0\transforms\7a726e54c25f88cbaeb542f854481c43\transformed\core-1.13.0\AndroidManifest.xml:28:18-86
 	android:supportsRtl
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:5:9-35
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:8:9-35
 	android:label
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:4:9-39
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:7:9-39
 	android:allowBackup
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:3:9-35
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:6:9-35
 	android:theme
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:6:9-68
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:10:9-68
+	android:usesCleartextTraffic
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:9:9-44
 activity#com.example.gharsa.manager.ManagerMainActivity
-ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:7:9-14:20
+ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:11:9-18:20
 	android:exported
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:9:13-36
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:13:13-36
 	android:name
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:8:13-74
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:12:13-74
 intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
-ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:10:13-13:29
+ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:14:13-17:29
 action#android.intent.action.MAIN
-ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:11:17-69
+ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:15:17-69
 	android:name
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:11:25-66
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:15:25-66
 category#android.intent.category.LAUNCHER
-ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:12:17-77
+ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:16:17-77
 	android:name
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:12:27-74
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:16:27-74
 uses-sdk
 INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml

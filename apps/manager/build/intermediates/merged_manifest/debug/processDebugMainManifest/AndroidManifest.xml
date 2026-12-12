@@ -8,6 +8,8 @@
         android:minSdkVersion="24"
         android:targetSdkVersion="37" />
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <permission
         android:name="com.example.gharsa.manager.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         android:protectionLevel="signature" />
@@ -22,7 +24,8 @@
         android:label="GharSa Manager"
         android:supportsRtl="true"
         android:testOnly="true"
-        android:theme="@style/Theme.Material3.DayNight.NoActionBar" >
+        android:theme="@style/Theme.Material3.DayNight.NoActionBar"
+        android:usesCleartextTraffic="true" >
         <activity
             android:name="com.example.gharsa.manager.ManagerMainActivity"
             android:exported="true" >
