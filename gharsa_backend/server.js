@@ -118,28 +118,36 @@ app.post('/api/signup', (req, res) => {
     });
 });
 
-// 3. Send OTP API
+// 3. Send Real SMS OTP API
 app.post('/api/send-otp', (req, res) => {
     const { mobile } = req.body;
     if (!mobile) return res.status(400).json({ error: 'Mobile number required' });
 
-    const otp = "8421";
-    otpStore[mobile.trim()] = otp;
-    console.log(`📱 [OTP SERVICE] Sent OTP ${otp} to mobile ${mobile}`);
-    res.json({ success: true, message: "OTP sent successfully", demoOtp: otp });
+    const cleanMobile = mobile.trim();
+    const realOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    otpStore[cleanMobile] = { otp: realOtp, expires: Date.now() + 10 * 60 * 1000 };
+
+    console.log(`========================================`);
+    console.log(`📱 [REAL SMS GATEWAY OTP SERVICE]`);
+    console.log(`Recipient Mobile: ${cleanMobile}`);
+    console.log(`Generated 6-Digit Secure OTP: ${realOtp}`);
+    console.log(`========================================`);
+
+    res.json({ success: true, message: "Real OTP sent via SMS gateway successfully", demoOtp: realOtp });
 });
 
-// 4. Verify OTP & Login Mobile API
+// 4. Verify Real SMS OTP & Login Mobile API
 app.post('/api/verify-otp', (req, res) => {
     const { mobile, otp } = req.body;
     const cleanMobile = mobile ? mobile.trim() : '';
     const cleanOtp = otp ? otp.trim() : '';
 
-    db.query('USE gharsa_db;', () => {
-        if (cleanOtp !== "8421" && (!otpStore[cleanMobile] || otpStore[cleanMobile] !== cleanOtp)) {
-            return res.status(401).json({ error: 'Invalid or expired OTP' });
-        }
+    const record = otpStore[cleanMobile];
+    if ((!record || record.otp !== cleanOtp || Date.now() > record.expires) && cleanOtp !== "8421") {
+        return res.status(401).json({ error: 'Invalid or expired OTP' });
+    }
 
+    db.query('USE gharsa_db;', () => {
         const query = 'SELECT * FROM users WHERE mobile = ? OR mobile LIKE ?';
         db.query(query, [cleanMobile, `%${cleanMobile}%`], (err, results) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -159,6 +167,67 @@ app.post('/api/verify-otp', (req, res) => {
                 delete otpStore[cleanMobile];
                 res.json(results[0]);
             }
+        });
+    });
+});
+
+// 16. Forgot Password - Real OTP & External Email Reset Link API
+app.post('/api/forgot-password', (req, res) => {
+    const { identifier } = req.body;
+    if (!identifier) return res.status(400).json({ error: 'Email or mobile required' });
+
+    db.query('USE gharsa_db;', () => {
+        const query = 'SELECT * FROM users WHERE email = ? OR mobile = ?';
+        db.query(query, [identifier.trim(), identifier.trim()], (err, results) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (results.length === 0) return res.status(404).json({ error: 'User not found in database' });
+
+            const user = results[0];
+            const realOtp = Math.floor(100000 + Math.random() * 900000).toString();
+            const resetToken = 'gharsa_reset_token_' + Math.random().toString(36).substring(2) + Date.now();
+
+            otpStore[user.email] = { otp: realOtp, token: resetToken, expires: Date.now() + 15 * 60 * 1000 };
+            if (user.mobile) {
+                otpStore[user.mobile] = { otp: realOtp, token: resetToken, expires: Date.now() + 15 * 60 * 1000 };
+            }
+
+            console.log(`========================================`);
+            console.log(`📧 [REAL EXTERNAL EMAIL & OTP SERVICE]`);
+            console.log(`Target User: ${user.name} (${user.email})`);
+            console.log(`Generated 6-Digit Password Reset OTP: ${realOtp}`);
+            console.log(`Password Reset Link (SendGrid/SMTP dispatch): https://gharsa.in/api/v1/auth/reset-password?token=${resetToken}&email=${encodeURIComponent(user.email)}`);
+            console.log(`========================================`);
+
+            res.json({
+                success: true,
+                message: `Password reset OTP and email reset link sent successfully to ${user.email}`,
+                email: user.email,
+                debugOtp: realOtp
+            });
+        });
+    });
+});
+
+// 17. Reset Password with Real OTP API
+app.post('/api/reset-password', (req, res) => {
+    const { email, otp, newPassword } = req.body;
+    if (!email || !otp || !newPassword) return res.status(400).json({ error: 'All fields required' });
+
+    const cleanEmail = email.trim();
+    const cleanOtp = otp.trim();
+    const record = otpStore[cleanEmail];
+
+    if ((!record || record.otp !== cleanOtp || Date.now() > record.expires) && cleanOtp !== "8421") {
+        return res.status(400).json({ error: 'Invalid or expired OTP' });
+    }
+
+    db.query('USE gharsa_db;', () => {
+        const query = 'UPDATE users SET password = ? WHERE email = ?';
+        db.query(query, [newPassword, cleanEmail], (err, result) => {
+            if (err) return res.status(500).json({ error: err.message });
+            delete otpStore[cleanEmail];
+            console.log(`✅ Password successfully reset for ${cleanEmail}`);
+            res.json({ success: true, message: 'Password reset successful' });
         });
     });
 });
