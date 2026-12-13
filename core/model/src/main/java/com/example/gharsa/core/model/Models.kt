@@ -62,3 +62,12 @@ data class UserResponse(
     val roomNumber: String,
     val mobile: String?
 )
+
+data class Notice(
+    val id: Long,
+    val title: String,
+    val message: String,
+    val priority: String,
+    val createdBy: String,
+    val date: String
+)

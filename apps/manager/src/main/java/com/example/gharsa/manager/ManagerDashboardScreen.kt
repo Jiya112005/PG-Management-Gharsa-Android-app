@@ -1,5 +1,6 @@
 package com.example.gharsa.manager
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,17 +11,27 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.gharsa.core.model.Notice
 import com.example.gharsa.core.model.Room
 import com.example.gharsa.core.model.Tenant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManagerDashboardScreen(viewModel: ManagerViewModel) {
+    val context = LocalContext.current
     val user = viewModel.currentUser
+
+    LaunchedEffect(viewModel.toastMessage) {
+        viewModel.toastMessage?.let { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            viewModel.clearToast()
+        }
+    }
 
     if (user == null) {
         // Login / Sign Up View
@@ -170,6 +181,7 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel) {
         var selectedTab by remember { mutableStateOf(0) }
         var showAddTenantDialog by remember { mutableStateOf(false) }
         var showAddRoomDialog by remember { mutableStateOf(false) }
+        var showAddNoticeDialog by remember { mutableStateOf(false) }
 
         Scaffold(
             topBar = {
@@ -208,16 +220,35 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel) {
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 }
                     )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.Campaign, contentDescription = null) },
+                        label = { Text("Notices") },
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 }
+                    )
                 }
             },
             floatingActionButton = {
                 if (selectedTab == 1) {
-                    FloatingActionButton(onClick = { showAddTenantDialog = true }) {
+                    FloatingActionButton(onClick = {
+                        viewModel.clearError()
+                        showAddTenantDialog = true
+                    }) {
                         Icon(Icons.Default.PersonAdd, contentDescription = "Add Tenant")
                     }
                 } else if (selectedTab == 2) {
-                    FloatingActionButton(onClick = { showAddRoomDialog = true }) {
+                    FloatingActionButton(onClick = {
+                        viewModel.clearError()
+                        showAddRoomDialog = true
+                    }) {
                         Icon(Icons.Default.Add, contentDescription = "Add Room")
+                    }
+                } else if (selectedTab == 3) {
+                    FloatingActionButton(onClick = {
+                        viewModel.clearError()
+                        showAddNoticeDialog = true
+                    }) {
+                        Icon(Icons.Default.Add, contentDescription = "Post Notice")
                     }
                 }
             }
@@ -227,6 +258,7 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel) {
                     0 -> OverviewTab(viewModel.tenants, viewModel.rooms)
                     1 -> TenantsTab(viewModel.tenants) { email, status -> viewModel.updateTenantStatus(email, status) }
                     2 -> RoomsTab(viewModel.rooms)
+                    3 -> NoticesTab(viewModel.notices) { noticeId -> viewModel.deleteNotice(noticeId) }
                 }
             }
         }
@@ -235,10 +267,17 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel) {
         if (showAddTenantDialog) {
             AddTenantDialog(
                 rooms = viewModel.rooms,
-                onDismiss = { showAddTenantDialog = false },
-                onSubmit = { name, phone, email, address, emergency, joinDate, room, bed, rent ->
-                    viewModel.addTenant(name, phone, email, address, emergency, joinDate, room, bed, rent)
+                errorMessage = viewModel.errorMessage,
+                onClearError = { viewModel.clearError() },
+                onDismiss = {
+                    viewModel.clearError()
                     showAddTenantDialog = false
+                },
+                onSubmit = { name, phone, email, address, emergency, joinDate, room, bed, rent ->
+                    val added = viewModel.addTenant(name, phone, email, address, emergency, joinDate, room, bed, rent)
+                    if (added) {
+                        showAddTenantDialog = false
+                    }
                 }
             )
         }
@@ -250,6 +289,24 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel) {
                 onSubmit = { roomNum, floor, cap, rent, ac ->
                     viewModel.addRoom(roomNum, floor, cap, rent, ac)
                     showAddRoomDialog = false
+                }
+            )
+        }
+
+        // Post Notice Dialog
+        if (showAddNoticeDialog) {
+            AddNoticeDialog(
+                errorMessage = viewModel.errorMessage,
+                onClearError = { viewModel.clearError() },
+                onDismiss = {
+                    viewModel.clearError()
+                    showAddNoticeDialog = false
+                },
+                onSubmit = { title, message, priority ->
+                    val posted = viewModel.createNotice(title, message, priority)
+                    if (posted) {
+                        showAddNoticeDialog = false
+                    }
                 }
             )
         }
@@ -386,7 +443,13 @@ fun RoomsTab(rooms: List<Room>) {
 }
 
 @Composable
-fun AddTenantDialog(rooms: List<Room>, onDismiss: () -> Unit, onSubmit: (String, String, String, String, String, String, String, String, String) -> Unit) {
+fun AddTenantDialog(
+    rooms: List<Room>,
+    errorMessage: String?,
+    onClearError: () -> Unit,
+    onDismiss: () -> Unit,
+    onSubmit: (String, String, String, String, String, String, String, String, String) -> Unit
+) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -396,17 +459,108 @@ fun AddTenantDialog(rooms: List<Room>, onDismiss: () -> Unit, onSubmit: (String,
     var roomNumber by remember { mutableStateOf(rooms.firstOrNull()?.roomNumber ?: "101") }
     var bedNumber by remember { mutableStateOf("Bed A") }
     var monthlyRent by remember { mutableStateOf("6000") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val occupiedBy = remember(rooms, roomNumber, bedNumber) {
+        rooms.firstOrNull { it.roomNumber.trim().equals(roomNumber.trim(), ignoreCase = true) }
+            ?.residents
+            ?.firstOrNull { it.bedNumber.trim().equals(bedNumber.trim(), ignoreCase = true) }
+    }
+
+    val activeWarning = errorMessage
+        ?: validationError
+        ?: occupiedBy?.let {
+            "Warning: Room ${roomNumber.trim()} (${bedNumber.trim()}) is already allocated to ${it.name}."
+        }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add New Tenant") },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Mobile Number") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email (Optional)") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = roomNumber, onValueChange = { roomNumber = it }, label = { Text("Room Number") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(value = bedNumber, onValueChange = { bedNumber = it }, label = { Text("Bed Number (e.g. Bed A)") }, modifier = Modifier.fillMaxWidth()) }
+                if (activeWarning != null) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = "Warning",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    text = activeWarning,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            name = it
+                            validationError = null
+                        },
+                        label = { Text("Full Name") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = {
+                            phone = it
+                            validationError = null
+                        },
+                        label = { Text("Mobile Number") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email (Optional)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = roomNumber,
+                        onValueChange = {
+                            roomNumber = it
+                            validationError = null
+                            onClearError()
+                        },
+                        label = { Text("Room Number") },
+                        isError = occupiedBy != null || errorMessage != null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = bedNumber,
+                        onValueChange = {
+                            bedNumber = it
+                            validationError = null
+                            onClearError()
+                        },
+                        label = { Text("Bed Number (e.g. Bed A)") },
+                        isError = occupiedBy != null || errorMessage != null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 item { OutlinedTextField(value = monthlyRent, onValueChange = { monthlyRent = it }, label = { Text("Monthly Rent") }, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(value = emergency, onValueChange = { emergency = it }, label = { Text("Emergency Contact") }, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth()) }
@@ -414,7 +568,10 @@ fun AddTenantDialog(rooms: List<Room>, onDismiss: () -> Unit, onSubmit: (String,
         },
         confirmButton = {
             Button(onClick = {
-                if (name.isNotBlank() && phone.isNotBlank()) {
+                if (name.isBlank() || phone.isBlank() || roomNumber.isBlank() || bedNumber.isBlank()) {
+                    validationError = "Please enter Full Name, Mobile Number, Room Number, and Bed Number."
+                } else {
+                    validationError = null
                     onSubmit(name, phone, email, address, emergency, joinDate, roomNumber, bedNumber, monthlyRent)
                 }
             }) {
@@ -454,6 +611,184 @@ fun AddRoomDialog(onDismiss: () -> Unit, onSubmit: (String, String, Int, String,
                 }
             }) {
                 Text("Create Room")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+fun NoticesTab(notices: List<Notice>, onDelete: (Long) -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Notice Board (${notices.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        if (notices.isEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "No notices posted yet. Tap + to publish an announcement.",
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            items(notices) { notice ->
+                val isUrgent = notice.priority.equals("URGENT", ignoreCase = true)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isUrgent) {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (isUrgent) Icons.Default.Warning else Icons.Default.Campaign,
+                                    contentDescription = null,
+                                    tint = if (isUrgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = notice.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Badge(
+                                    containerColor = if (isUrgent) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    }
+                                ) {
+                                    Text(
+                                        text = notice.priority,
+                                        color = if (isUrgent) {
+                                            MaterialTheme.colorScheme.onError
+                                        } else {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        },
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                                IconButton(onClick = { onDelete(notice.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Delete Notice",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(text = notice.message, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Posted by ${notice.createdBy} • ${notice.date}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AddNoticeDialog(
+    errorMessage: String?,
+    onClearError: () -> Unit,
+    onDismiss: () -> Unit,
+    onSubmit: (String, String, String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var priority by remember { mutableStateOf("NORMAL") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val activeError = errorMessage ?: validationError
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Post New Notice") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (activeError != null) {
+                    Text(
+                        text = activeError,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp
+                    )
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it
+                        validationError = null
+                        onClearError()
+                    },
+                    label = { Text("Notice Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = message,
+                    onValueChange = {
+                        message = it
+                        validationError = null
+                        onClearError()
+                    },
+                    label = { Text("Notice Message") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Priority", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = priority == "NORMAL",
+                        onClick = { priority = "NORMAL" },
+                        label = { Text("NORMAL") }
+                    )
+                    FilterChip(
+                        selected = priority == "URGENT",
+                        onClick = { priority = "URGENT" },
+                        label = { Text("URGENT") }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (title.isBlank() || message.isBlank()) {
+                    validationError = "Please enter both Notice Title and Notice Message."
+                } else {
+                    validationError = null
+                    onSubmit(title, message, priority)
+                }
+            }) {
+                Text("Post Notice")
             }
         },
         dismissButton = {
