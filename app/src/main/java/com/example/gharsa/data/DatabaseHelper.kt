@@ -491,6 +491,20 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         return roomsList
     }
 
+    fun isBedOccupied(roomNumber: String, bedNumber: String, currentTenantEmail: String? = null): Boolean {
+        val db = this.readableDatabase
+        val query = "SELECT * FROM $TABLE_TENANTS WHERE $KEY_TENANT_ROOM=? AND $KEY_TENANT_BED=? AND $KEY_TENANT_STATUS='ACTIVE'"
+        val cursor = db.rawQuery(query, arrayOf(roomNumber.trim(), bedNumber.trim()))
+        val isOccupied = if (cursor.moveToFirst()) {
+            val occupiedEmail = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_EMAIL))
+            currentTenantEmail == null || !occupiedEmail.equals(currentTenantEmail.trim(), ignoreCase = true)
+        } else {
+            false
+        }
+        cursor.close()
+        return isOccupied
+    }
+
     fun createRoom(roomNumber: String, floor: String, capacity: Int, rentPerBed: String, acType: String): Boolean {
         val db = this.writableDatabase
         val cv = ContentValues().apply {

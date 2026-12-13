@@ -313,7 +313,7 @@ fun DashboardScreen(
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(text = "Tenant Management", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    text = "${viewModel.tenants.size} Active Tenants • Search, Add, Edit",
+                                    text = "${viewModel.tenants.count { it.status == "ACTIVE" }} Active Tenants • Search, Add, Edit",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

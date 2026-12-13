@@ -7,10 +7,14 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gharsa.core.database.DatabaseHelper
-import com.example.gharsa.core.model.UserResponse as ModelUserResponse
-import com.example.gharsa.core.model.Tenant
+import com.example.gharsa.core.model.Notice
 import com.example.gharsa.core.model.Room
+import com.example.gharsa.core.model.Tenant
+import com.example.gharsa.core.model.UserResponse as ModelUserResponse
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class ManagerViewModel(application: Application) : AndroidViewModel(application) {
     private val dbHelper = DatabaseHelper(application)
@@ -31,6 +35,9 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         private set
 
     var rooms by mutableStateOf<List<Room>>(emptyList())
+        private set
+
+    var notices by mutableStateOf<List<Notice>>(emptyList())
         private set
 
     var errorMessage by mutableStateOf<String?>(null)
@@ -98,6 +105,7 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
             try {
                 tenants = dbHelper.getAllTenants()
                 rooms = dbHelper.getAllRooms()
+                notices = dbHelper.getAllNotices()
             } catch (e: Exception) {
                 errorMessage = "Error loading data: ${e.localizedMessage}"
             }
@@ -115,17 +123,37 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         bed: String,
         rent: String
     ): Boolean {
+        val trimmedRoom = room.trim()
+        val trimmedBed = bed.trim()
+        if (dbHelper.isBedOccupied(trimmedRoom, trimmedBed, null)) {
+            val occupantName = tenants.firstOrNull {
+                it.status == "ACTIVE" &&
+                    it.roomNumber.trim().equals(trimmedRoom, ignoreCase = true) &&
+                    it.bedNumber.trim().equals(trimmedBed, ignoreCase = true)
+            }?.name
+            val msg = if (occupantName != null) {
+                "Warning: Room $trimmedRoom ($trimmedBed) is already allocated to $occupantName!"
+            } else {
+                "Warning: Room $trimmedRoom ($trimmedBed) is already allocated to another active tenant!"
+            }
+            errorMessage = msg
+            toastMessage = msg
+            return false
+        }
+        errorMessage = null
         viewModelScope.launch {
             try {
-                val success = dbHelper.addTenant(name, phone, email, address, emergency, joinDate, room, bed, rent)
+                val success = dbHelper.addTenant(name, phone, email, address, emergency, joinDate, trimmedRoom, trimmedBed, rent)
                 if (success) {
                     loadData()
                     toastMessage = "Tenant added successfully!"
                 } else {
                     errorMessage = "Failed to add tenant."
+                    toastMessage = errorMessage
                 }
             } catch (e: Exception) {
                 errorMessage = "Error: ${e.localizedMessage}"
+                toastMessage = errorMessage
             }
         }
         return true
@@ -162,6 +190,50 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         return true
+    }
+
+    fun createNotice(title: String, message: String, priority: String): Boolean {
+        if (title.isBlank() || message.isBlank()) {
+            errorMessage = "Please enter both notice title and message."
+            return false
+        }
+        val author = currentUser?.name ?: "Manager"
+        val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+        errorMessage = null
+        viewModelScope.launch {
+            try {
+                val success = dbHelper.createNotice(title, message, priority, author, dateStr)
+                if (success) {
+                    loadData()
+                    toastMessage = "Notice posted to Notice Board!"
+                } else {
+                    errorMessage = "Failed to post notice."
+                    toastMessage = errorMessage
+                }
+            } catch (e: Exception) {
+                errorMessage = "Error: ${e.localizedMessage}"
+                toastMessage = errorMessage
+            }
+        }
+        return true
+    }
+
+    fun deleteNotice(noticeId: Long) {
+        viewModelScope.launch {
+            try {
+                val success = dbHelper.deleteNotice(noticeId)
+                if (success) {
+                    loadData()
+                    toastMessage = "Notice deleted."
+                } else {
+                    errorMessage = "Failed to delete notice."
+                    toastMessage = errorMessage
+                }
+            } catch (e: Exception) {
+                errorMessage = "Error: ${e.localizedMessage}"
+                toastMessage = errorMessage
+            }
+        }
     }
 
     fun clearToast() {

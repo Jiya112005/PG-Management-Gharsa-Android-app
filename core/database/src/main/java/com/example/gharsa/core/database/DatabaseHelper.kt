@@ -11,7 +11,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     companion object {
         private const val DATABASE_NAME = "GharSaDatabase.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
 
         // Table Names
         private const val TABLE_USERS = "users"
@@ -19,6 +19,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         private const val TABLE_ROOMS = "rooms"
         private const val TABLE_TICKETS = "tickets"
         private const val TABLE_RENTS = "rents"
+        private const val TABLE_NOTICES = "notices"
 
         // Users Columns
         private const val KEY_USER_EMAIL = "email"
@@ -65,7 +66,24 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         private const val KEY_RENT_STATUS = "status"
         private const val KEY_RENT_DUE_DATE = "dueDate"
         private const val KEY_RENT_MONTH = "month"
+
+        // Notices Columns
+        private const val KEY_NOTICE_ID = "id"
+        private const val KEY_NOTICE_TITLE = "title"
+        private const val KEY_NOTICE_MESSAGE = "message"
+        private const val KEY_NOTICE_PRIORITY = "priority"
+        private const val KEY_NOTICE_CREATED_BY = "createdBy"
+        private const val KEY_NOTICE_DATE = "date"
     }
+
+    private fun createNoticesTableSql(): String =
+        "CREATE TABLE IF NOT EXISTS $TABLE_NOTICES(" +
+            "$KEY_NOTICE_ID INTEGER PRIMARY KEY AUTOINCREMENT," +
+            "$KEY_NOTICE_TITLE TEXT NOT NULL," +
+            "$KEY_NOTICE_MESSAGE TEXT NOT NULL," +
+            "$KEY_NOTICE_PRIORITY TEXT NOT NULL," +
+            "$KEY_NOTICE_CREATED_BY TEXT NOT NULL," +
+            "$KEY_NOTICE_DATE TEXT NOT NULL)"
 
     override fun onCreate(db: SQLiteDatabase) {
         val createUsersTable = ("CREATE TABLE " + TABLE_USERS + "("
@@ -119,17 +137,16 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         db.execSQL(createRoomsTable)
         db.execSQL(createTicketsTable)
         db.execSQL(createRentsTable)
+        db.execSQL(createNoticesTableSql())
 
         seedInitialData(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_USERS")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_TENANTS")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_ROOMS")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_TICKETS")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_RENTS")
-        onCreate(db)
+        if (oldVersion < 2) {
+            db.execSQL(createNoticesTableSql())
+            seedDefaultNotices(db)
+        }
     }
 
     private fun seedInitialData(db: SQLiteDatabase) {
@@ -156,6 +173,39 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
         // Seed Default Tickets
         insertTicketRaw(db, "sneha.roy@example.com", "Water Heater Leakage", "Geyser leaking water in bathroom 304", "IN_PROGRESS", "2024-03-01")
+
+        // Seed Default Notices
+        seedDefaultNotices(db)
+    }
+
+    private fun seedDefaultNotices(db: SQLiteDatabase) {
+        insertNoticeRaw(
+            db,
+            "Monthly Rent Reminder",
+            "Please clear your monthly PG rent on or before the 5th of the month.",
+            "NORMAL",
+            "Rajesh Manager",
+            "Today"
+        )
+        insertNoticeRaw(
+            db,
+            "Water Tank Cleaning",
+            "Water supply will be paused tomorrow from 10:00 AM to 12:00 PM for overhead tank cleaning.",
+            "URGENT",
+            "Rajesh Manager",
+            "Today"
+        )
+    }
+
+    private fun insertNoticeRaw(db: SQLiteDatabase, title: String, message: String, priority: String, createdBy: String, date: String) {
+        val cv = ContentValues().apply {
+            put(KEY_NOTICE_TITLE, title)
+            put(KEY_NOTICE_MESSAGE, message)
+            put(KEY_NOTICE_PRIORITY, priority)
+            put(KEY_NOTICE_CREATED_BY, createdBy)
+            put(KEY_NOTICE_DATE, date)
+        }
+        db.insert(TABLE_NOTICES, null, cv)
     }
 
     private fun hashPassword(password: String): String {
@@ -362,27 +412,32 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     fun addTenant(name: String, phone: String, email: String, address: String, emergencyContact: String, joiningDate: String, roomNumber: String, bedNumber: String, monthlyRent: String): Boolean {
         val db = this.writableDatabase
-        val cleanEmail = if (email.isBlank()) "${phone.trim()}@gharsa.user" else email.trim().lowercase()
+        val cleanName = name.trim()
+        val cleanPhone = phone.trim()
+        val cleanRoom = roomNumber.trim()
+        val cleanBed = bedNumber.trim()
+        val cleanRent = monthlyRent.trim()
+        val cleanEmail = if (email.isBlank()) "$cleanPhone@gharsa.user" else email.trim().lowercase()
 
         val cv = ContentValues().apply {
             put(KEY_TENANT_EMAIL, cleanEmail)
-            put(KEY_TENANT_NAME, name)
-            put(KEY_TENANT_MOBILE, phone)
-            put(KEY_TENANT_ROOM, roomNumber)
-            put(KEY_TENANT_BED, bedNumber)
-            put(KEY_TENANT_ADDRESS, address)
-            put(KEY_TENANT_EMERGENCY, emergencyContact)
-            put(KEY_TENANT_JOIN_DATE, joiningDate)
+            put(KEY_TENANT_NAME, cleanName)
+            put(KEY_TENANT_MOBILE, cleanPhone)
+            put(KEY_TENANT_ROOM, cleanRoom)
+            put(KEY_TENANT_BED, cleanBed)
+            put(KEY_TENANT_ADDRESS, address.trim())
+            put(KEY_TENANT_EMERGENCY, emergencyContact.trim())
+            put(KEY_TENANT_JOIN_DATE, joiningDate.trim())
             put(KEY_TENANT_STATUS, "ACTIVE")
-            put(KEY_TENANT_RENT, monthlyRent)
+            put(KEY_TENANT_RENT, cleanRent)
             put(KEY_TENANT_RENT_STATUS, "PENDING")
         }
         val result = db.insertWithOnConflict(TABLE_TENANTS, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
 
         // Also add user record if not present
-        insertUserRaw(db, cleanEmail, "tenant123", name, "RESIDENT", roomNumber, phone)
+        insertUserRaw(db, cleanEmail, "tenant123", cleanName, "RESIDENT", cleanRoom, cleanPhone)
         // Add rent due entry
-        insertRentRaw(db, cleanEmail, monthlyRent, "PENDING", "5th of Month", "Current Month")
+        insertRentRaw(db, cleanEmail, cleanRent, "PENDING", "5th of Month", "Current Month")
 
         return result != -1L
     }
@@ -429,7 +484,9 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 val rentPerBed = cursor.getString(cursor.getColumnIndexOrThrow(KEY_ROOM_RENT))
                 val acType = cursor.getString(cursor.getColumnIndexOrThrow(KEY_ROOM_AC))
 
-                val roomResidents = allTenants.filter { it.roomNumber == roomNum && it.status == "ACTIVE" }.map {
+                val roomResidents = allTenants.filter {
+                    it.roomNumber.trim().equals(roomNum.trim(), ignoreCase = true) && it.status == "ACTIVE"
+                }.map {
                     RoomResident(it.email, it.name, it.roomNumber, it.bedNumber, it.mobile)
                 }
 
@@ -449,6 +506,20 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
         cursor.close()
         return roomsList
+    }
+
+    fun isBedOccupied(roomNumber: String, bedNumber: String, currentTenantEmail: String? = null): Boolean {
+        val db = this.readableDatabase
+        val query = "SELECT * FROM $TABLE_TENANTS WHERE LOWER(TRIM($KEY_TENANT_ROOM))=LOWER(?) AND LOWER(TRIM($KEY_TENANT_BED))=LOWER(?) AND $KEY_TENANT_STATUS='ACTIVE'"
+        val cursor = db.rawQuery(query, arrayOf(roomNumber.trim(), bedNumber.trim()))
+        val isOccupied = if (cursor.moveToFirst()) {
+            val occupiedEmail = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_EMAIL))
+            currentTenantEmail == null || !occupiedEmail.equals(currentTenantEmail.trim(), ignoreCase = true)
+        } else {
+            false
+        }
+        cursor.close()
+        return isOccupied
     }
 
     fun createRoom(roomNumber: String, floor: String, capacity: Int, rentPerBed: String, acType: String): Boolean {
@@ -528,6 +599,47 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(KEY_RENT_STATUS, "PAID")
         }
         val count = db.update(TABLE_RENTS, cv, "$KEY_RENT_ID=?", arrayOf(rentId.toString()))
+        return count > 0
+    }
+
+    fun getAllNotices(): List<Notice> {
+        val list = mutableListOf<Notice>()
+        val db = this.readableDatabase
+        val cursor = db.query(TABLE_NOTICES, null, null, null, null, null, "$KEY_NOTICE_ID DESC")
+        if (cursor.moveToFirst()) {
+            do {
+                list.add(
+                    Notice(
+                        id = cursor.getLong(cursor.getColumnIndexOrThrow(KEY_NOTICE_ID)),
+                        title = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_TITLE)),
+                        message = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_MESSAGE)),
+                        priority = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_PRIORITY)),
+                        createdBy = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_CREATED_BY)),
+                        date = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_DATE))
+                    )
+                )
+            } while (cursor.moveToNext())
+        }
+        cursor.close()
+        return list
+    }
+
+    fun createNotice(title: String, message: String, priority: String, createdBy: String, date: String): Boolean {
+        val db = this.writableDatabase
+        val cv = ContentValues().apply {
+            put(KEY_NOTICE_TITLE, title.trim())
+            put(KEY_NOTICE_MESSAGE, message.trim())
+            put(KEY_NOTICE_PRIORITY, priority.trim().uppercase())
+            put(KEY_NOTICE_CREATED_BY, createdBy.trim())
+            put(KEY_NOTICE_DATE, date.trim())
+        }
+        val result = db.insert(TABLE_NOTICES, null, cv)
+        return result != -1L
+    }
+
+    fun deleteNotice(noticeId: Long): Boolean {
+        val db = this.writableDatabase
+        val count = db.delete(TABLE_NOTICES, "$KEY_NOTICE_ID=?", arrayOf(noticeId.toString()))
         return count > 0
     }
 }
