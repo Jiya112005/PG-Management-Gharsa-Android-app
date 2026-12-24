@@ -20,9 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.gharsa.model.Room
+import com.example.gharsa.model.UserRole
 import com.example.gharsa.viewmodel.AuthViewModel
-import com.example.gharsa.viewmodel.Room
-import com.example.gharsa.viewmodel.UserRole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -232,14 +232,34 @@ fun RoomCard(room: Room) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                repeat(room.capacity) { index ->
-                    val isOccupied = index < room.occupiedCount
-                    val resident = if (isOccupied && index < room.residents.size) room.residents[index] else null
+                val bedsToDisplay = if (room.beds.isNotEmpty()) {
+                    room.beds
+                } else {
+                    (0 until room.capacity).map { idx ->
+                        val isOcc = idx < room.occupiedCount
+                        val res = if (isOcc && idx < room.residents.size) room.residents[idx] else null
+                        com.example.gharsa.model.BedStatusInfo(
+                            bedNumber = "Bed ${('A' + idx)}",
+                            status = if (isOcc) "OCCUPIED" else "VACANT",
+                            occupantName = res?.name,
+                            occupantMobile = res?.mobile
+                        )
+                    }
+                }
+
+                bedsToDisplay.forEach { bed ->
+                    val (bgColor, contentColor) = when (bed.status) {
+                        "OCCUPIED" -> Color(0xFFFFEBEE) to Color(0xFFC62828)
+                        "RESERVED" -> Color(0xFFFFF8E1) to Color(0xFFF57F17)
+                        "NOTICE_PERIOD" -> Color(0xFFFFE0B2) to Color(0xFFE65100)
+                        else -> Color(0xFFE8F5E9) to Color(0xFF2E7D32)
+                    }
+                    val isOcc = bed.status == "OCCUPIED" || bed.status == "NOTICE_PERIOD"
 
                     Surface(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isOccupied) MaterialTheme.colorScheme.primaryContainer else Color(0xFFE8F5E9)
+                        color = bgColor
                     ) {
                         Row(
                             modifier = Modifier.padding(8.dp),
@@ -247,17 +267,17 @@ fun RoomCard(room: Room) {
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (isOccupied) Icons.Default.Person else Icons.Default.SingleBed,
+                                imageVector = if (isOcc) Icons.Default.Person else Icons.Default.SingleBed,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
-                                tint = if (isOccupied) MaterialTheme.colorScheme.onPrimary else Color(0xFF2E7D32)
+                                tint = contentColor
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = resident?.name?.take(8) ?: "Bed ${'A' + index}",
+                                text = bed.occupantName?.take(8) ?: bed.bedNumber,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isOccupied) MaterialTheme.colorScheme.onPrimary else Color(0xFF2E7D32)
+                                color = contentColor
                             )
                         }
                     }
@@ -290,32 +310,72 @@ fun AddRoomDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (errorMsg != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "Error",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = errorMsg!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = roomNumber,
-                    onValueChange = { roomNumber = it },
+                    onValueChange = {
+                        roomNumber = it
+                        errorMsg = null
+                    },
                     label = { Text("Room Number (e.g. 201) *") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = floor,
-                    onValueChange = { floor = it },
+                    onValueChange = {
+                        floor = it
+                        errorMsg = null
+                    },
                     label = { Text("Floor (e.g. 2nd Floor)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = capacityText,
-                    onValueChange = { capacityText = it },
-                    label = { Text("Total Beds / Capacity (1-6)") },
+                    onValueChange = {
+                        capacityText = it
+                        errorMsg = null
+                    },
+                    label = { Text("Total Beds / Capacity (1-10) *") },
                     singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = rentPerBed,
-                    onValueChange = { rentPerBed = it },
-                    label = { Text("Rent Per Bed (₹)") },
+                    onValueChange = {
+                        rentPerBed = it
+                        errorMsg = null
+                    },
+                    label = { Text("Rent Per Bed (₹) *") },
                     singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -329,22 +389,63 @@ fun AddRoomDialog(
                     Text("Non-AC", fontSize = 12.sp)
                 }
 
-                if (errorMsg != null) {
-                    Text(text = errorMsg!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                // Live Bed Preview
+                val parsedCap = capacityText.toIntOrNull()
+                val isCapValid = parsedCap != null && parsedCap in 1..10
+
+                Text(
+                    text = "Generated Beds Preview:",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (isCapValid) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for (i in 0 until parsedCap) {
+                            val bedName = "Bed ${('A' + i)}"
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFE8F5E9)
+                            ) {
+                                Text(
+                                    text = bedName,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF2E7D32),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Enter capacity between 1 and 10 to preview beds",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    val capacity = capacityText.toIntOrNull() ?: 2
+                    val cap = capacityText.toIntOrNull()
+                    val rentVal = rentPerBed.toDoubleOrNull()
                     if (roomNumber.isBlank()) {
                         errorMsg = "Room number is required."
+                    } else if (cap == null || cap !in 1..10) {
+                        errorMsg = "Capacity must be between 1 and 10."
+                    } else if (rentVal == null || rentVal <= 0) {
+                        errorMsg = "Rent per bed must be a positive number greater than 0."
                     } else {
                         viewModel.createRoom(
                             roomNumber = roomNumber,
                             floor = floor,
-                            capacity = capacity,
+                            capacity = cap,
                             rentPerBed = rentPerBed,
                             acType = if (isAc) "AC" else "NON_AC",
                             onSuccess = onDismiss,

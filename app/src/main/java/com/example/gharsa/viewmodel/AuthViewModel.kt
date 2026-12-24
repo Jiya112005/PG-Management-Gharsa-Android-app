@@ -5,11 +5,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+<<<<<<< Updated upstream
+=======
+import com.example.gharsa.data.DatabaseHelper
+import com.example.gharsa.model.*
+>>>>>>> Stashed changes
 import com.example.gharsa.network.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+<<<<<<< Updated upstream
 enum class UserRole {
     RESIDENT, MANAGER
 }
@@ -66,11 +72,16 @@ data class Room(
 )
 
 class AuthViewModel : ViewModel() {
+=======
+class AuthViewModel(application: Application) : AndroidViewModel(application) {
+    private val dbHelper = DatabaseHelper(application)
+
+>>>>>>> Stashed changes
     var userRole by mutableStateOf(UserRole.RESIDENT)
         private set
 
-    var loginId by mutableStateOf("sneha.roy@example.com")
-    var password by mutableStateOf("pgSuperSecure99!")
+    var loginId by mutableStateOf("")
+    var password by mutableStateOf("")
     var mobileNumber by mutableStateOf("")
     var passwordVisible by mutableStateOf(false)
         private set
@@ -87,13 +98,13 @@ class AuthViewModel : ViewModel() {
     var loginError by mutableStateOf<String?>(null)
         private set
 
-    var currentUserName by mutableStateOf("Sneha Roy")
+    var currentUserName by mutableStateOf("")
         private set
 
-    var currentRoomNumber by mutableStateOf("304")
+    var currentRoomNumber by mutableStateOf("")
         private set
 
-    var currentUserEmail by mutableStateOf("sneha.roy@example.com")
+    var currentUserEmail by mutableStateOf("")
         private set
 
     var currentUserMobile by mutableStateOf("")
@@ -606,8 +617,30 @@ class AuthViewModel : ViewModel() {
         )
         rooms = rooms + newRoom
 
+        val cleanRoom = roomNumber.trim()
+        val cleanFloor = floor.trim()
+        val cleanRent = rentPerBed.trim()
+        val rentValue = cleanRent.toDoubleOrNull()
+
+        if (cleanRoom.isBlank()) {
+            val msg = "Room number cannot be empty."
+            onError(msg)
+            return
+        }
+        if (capacity !in 1..10) {
+            val msg = "Capacity must be between 1 and 10."
+            onError(msg)
+            return
+        }
+        if (rentValue == null || rentValue <= 0) {
+            val msg = "Rent per bed must be greater than 0."
+            onError(msg)
+            return
+        }
+
         viewModelScope.launch {
             try {
+<<<<<<< Updated upstream
                 val resp = withContext(Dispatchers.IO) {
                     RetrofitClient.apiService.createRoom(CreateRoomRequest(roomNumber, floor, capacity, rentPerBed, acType))
                 }
@@ -620,6 +653,29 @@ class AuthViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 onSuccess()
+=======
+                val success = dbHelper.createRoom(
+                    roomNumber = cleanRoom,
+                    floor = if (cleanFloor.isBlank()) "1st Floor" else cleanFloor,
+                    capacity = capacity,
+                    rentPerBed = cleanRent,
+                    acType = acType
+                )
+                if (success) {
+                    showToast("Room $cleanRoom created successfully!")
+                    loadRooms()
+                    onSuccess()
+                } else {
+                    val msg = "Room $cleanRoom already exists"
+                    onError(msg)
+                }
+            } catch (e: android.database.sqlite.SQLiteConstraintException) {
+                val msg = "Room $cleanRoom already exists"
+                onError(msg)
+            } catch (e: Exception) {
+                val msg = "Error: ${e.localizedMessage}"
+                onError(msg)
+>>>>>>> Stashed changes
             }
         }
     }

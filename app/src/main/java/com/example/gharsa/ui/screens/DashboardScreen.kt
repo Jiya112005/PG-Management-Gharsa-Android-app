@@ -23,8 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.gharsa.model.UserRole
 import com.example.gharsa.viewmodel.AuthViewModel
-import com.example.gharsa.viewmodel.UserRole
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -510,3 +510,57 @@ fun DashboardScreen(
         }
     }
 }
+<<<<<<< Updated upstream
+=======
+
+private fun downloadFeeReceiptPdf(context: android.content.Context, tenantName: String, roomNumber: String, amount: String, month: String) {
+    val pdfDocument = PdfDocument()
+    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+    val page = pdfDocument.startPage(pageInfo)
+    val canvas: Canvas = page.canvas
+    val paint = Paint().apply {
+        textSize = 14f
+        color = android.graphics.Color.BLACK
+    }
+
+    paint.textSize = 22f
+    paint.isFakeBoldText = true
+    canvas.drawText("GharSa PG Hub - Fee Receipt", 40f, 60f, paint)
+
+    paint.textSize = 14f
+    paint.isFakeBoldText = false
+    val currentDateStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+    canvas.drawText("Date: $currentDateStr", 40f, 100f, paint)
+    canvas.drawText("----------------------------------------------------------------", 40f, 120f, paint)
+    canvas.drawText("Tenant Name: $tenantName", 40f, 160f, paint)
+    canvas.drawText("Room Number: $roomNumber", 40f, 190f, paint)
+    canvas.drawText("Billing Month: $month", 40f, 220f, paint)
+    canvas.drawText("Amount Paid: Rs. $amount", 40f, 250f, paint)
+    canvas.drawText("Status: PAID", 40f, 280f, paint)
+    canvas.drawText("----------------------------------------------------------------", 40f, 310f, paint)
+    canvas.drawText("Thank you for staying with GharSa PG Hub!", 40f, 350f, paint)
+
+    pdfDocument.finishPage(page)
+
+    try {
+        val fileName = "GharSa_Receipt_${System.currentTimeMillis()}.pdf"
+        val resolver = context.contentResolver
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = resolver.insert(MediaStore.Files.getContentUri("external"), contentValues)
+        if (uri != null) {
+            val outputStream: OutputStream? = resolver.openOutputStream(uri)
+            if (outputStream != null) {
+                pdfDocument.writeTo(outputStream)
+                outputStream.close()
+            }
+        }
+        pdfDocument.close()
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+}
+>>>>>>> Stashed changes
