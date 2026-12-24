@@ -26,6 +26,13 @@ import androidx.compose.ui.unit.sp
 import com.example.gharsa.model.UserRole
 import com.example.gharsa.viewmodel.AuthViewModel
 import kotlinx.coroutines.delay
+import android.content.ContentValues
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.OutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

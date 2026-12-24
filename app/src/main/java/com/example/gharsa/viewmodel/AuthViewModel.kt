@@ -350,7 +350,14 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateProfile(name: String, mobile: String, roomNumber: String, pass: String) {
+    fun updateProfile(
+        name: String,
+        mobile: String,
+        roomNumber: String,
+        pass: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
         viewModelScope.launch {
             try {
                 val updated = dbHelper.updateProfile(currentUserEmail, name, mobile, roomNumber, pass)
@@ -358,13 +365,18 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     currentUserName = updated.name
                     currentUserMobile = updated.mobile ?: ""
                     currentRoomNumber = updated.roomNumber
+                    withContext(Dispatchers.IO) {
+                        try {
+                            RetrofitClient.apiService.updateProfile(UpdateProfileRequest(currentUserEmail, name, mobile, roomNumber, pass))
+                        } catch (e: Exception) {}
+                    }
+                    showToast("Profile updated successfully!")
+                    onSuccess()
+                } else {
+                    onError("Failed to update profile.")
                 }
-                withContext(Dispatchers.IO) {
-                    RetrofitClient.apiService.updateProfile(UpdateProfileRequest(currentUserEmail, name, mobile, roomNumber, pass))
-                }
-                showToast("Profile updated successfully!")
             } catch (e: Exception) {
-                showToast("Profile updated locally!")
+                onError(e.message ?: "Unknown error")
             }
         }
     }
@@ -405,25 +417,79 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         phone: String,
         email: String,
         address: String,
-        emergency: String,
-        joinDate: String,
-        room: String,
-        bed: String,
-        rent: String
+        emergencyContact: String,
+        joiningDate: String,
+        roomNumber: String,
+        bedNumber: String,
+        monthlyRent: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
     ): Boolean {
         viewModelScope.launch {
             try {
-                val dbSuccess = dbHelper.addTenant(name, phone, email, address, emergency, joinDate, room, bed, rent)
+                val dbSuccess = dbHelper.addTenant(name, phone, email, address, emergencyContact, joiningDate, roomNumber, bedNumber, monthlyRent)
                 if (dbSuccess) {
                     showToast("Tenant $name added! Login credentials: Phone: $phone / Password: tenant123")
                     loadTenants()
                     loadRooms()
+                    onSuccess()
+                } else {
+                    onError("Failed to add tenant. Bed might be occupied or email exists.")
                 }
             } catch (e: Exception) {
-                // Error
+                onError(e.message ?: "Unknown error")
             }
         }
         return true
+    }
+
+    fun editTenant(
+        email: String,
+        name: String,
+        phone: String,
+        address: String,
+        emergencyContact: String,
+        joiningDate: String,
+        roomNumber: String,
+        bedNumber: String,
+        monthlyRent: String,
+        status: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val success = dbHelper.editTenant(email, name, phone, address, emergencyContact, joiningDate, roomNumber, bedNumber, monthlyRent, status)
+                if (success) {
+                    showToast("Tenant updated successfully!")
+                    loadTenants()
+                    loadRooms()
+                    onSuccess()
+                } else {
+                    onError("Failed to update tenant.")
+                }
+            } catch (e: Exception) {
+                onError(e.message ?: "Unknown error")
+            }
+        }
+    }
+
+    fun toggleTenantStatus(email: String, currentStatus: String) {
+        viewModelScope.launch {
+            try {
+                val newStatus = if (currentStatus.uppercase() == "ACTIVE") "INACTIVE" else "ACTIVE"
+                val success = dbHelper.setTenantStatus(email, newStatus)
+                if (success) {
+                    showToast("Tenant status changed to $newStatus")
+                    loadTenants()
+                    loadRooms()
+                } else {
+                    showToast("Failed to update tenant status")
+                }
+            } catch (e: Exception) {
+                showToast("Failed to update tenant status")
+            }
+        }
     }
 
     fun createRoom(

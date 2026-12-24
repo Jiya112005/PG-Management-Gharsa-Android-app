@@ -27,7 +27,7 @@ import com.example.gharsa.ui.theme.GharSaTheme
 import com.example.gharsa.viewmodel.AuthViewModel
 
 enum class Screen {
-    LOGIN, SIGN_UP, MOBILE_LOGIN, PROFILE, DASHBOARD, TENANT_MANAGEMENT, ROOM_MANAGEMENT, GUEST_WELCOME, RESIDENT_PORTAL, MANAGER_PORTAL
+    LOGIN, SIGN_UP, MOBILE_LOGIN, PROFILE, DASHBOARD, TENANT_MANAGEMENT, ROOM_MANAGEMENT, GUEST_WELCOME, RESIDENT_PORTAL, MANAGER_PORTAL, GUEST_ROOM_EXPLORATION
 }
 
 class MainActivity : ComponentActivity() {
@@ -112,8 +112,7 @@ class MainActivity : ComponentActivity() {
                             Screen.LOGIN -> LoginScreen(
                                 viewModel = authViewModel,
                                 onNavigateToSignUp = { navigateTo(Screen.SIGN_UP) },
-                                onNavigateToMobileLogin = { navigateTo(Screen.MOBILE_LOGIN) },
-                                onNavigateToGuestWelcome = { popBackStack() }
+                                onNavigateToMobileLogin = { navigateTo(Screen.MOBILE_LOGIN) }
                             )
                             Screen.SIGN_UP -> SignUpScreen(
                                 viewModel = authViewModel,
@@ -129,15 +128,21 @@ class MainActivity : ComponentActivity() {
                             Screen.RESIDENT_PORTAL -> ResidentDashboardScreen(
                                 viewModel = residentViewModel
                             )
+                            Screen.GUEST_ROOM_EXPLORATION -> RoomManagementScreen(
+                                viewModel = authViewModel,
+                                onBack = { popBackStack() }
+                            )
                             Screen.GUEST_WELCOME -> GuestWelcomeScreen(
                                 viewModel = authViewModel,
                                 onNavigateToLogin = { navigateTo(Screen.LOGIN) },
-                                onNavigateToSignUp = { navigateTo(Screen.SIGN_UP) }
+                                onNavigateToSignUp = { navigateTo(Screen.SIGN_UP) },
+                                onNavigateToExploreRooms = { navigateTo(Screen.GUEST_ROOM_EXPLORATION) }
                             )
                             else -> GuestWelcomeScreen(
                                 viewModel = authViewModel,
                                 onNavigateToLogin = { navigateTo(Screen.LOGIN) },
-                                onNavigateToSignUp = { navigateTo(Screen.SIGN_UP) }
+                                onNavigateToSignUp = { navigateTo(Screen.SIGN_UP) },
+                                onNavigateToExploreRooms = { navigateTo(Screen.GUEST_ROOM_EXPLORATION) }
                             )
                         }
                     }
