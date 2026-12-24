@@ -510,8 +510,6 @@ fun DashboardScreen(
         }
     }
 }
-<<<<<<< Updated upstream
-=======
 
 private fun downloadFeeReceiptPdf(context: android.content.Context, tenantName: String, roomNumber: String, amount: String, month: String) {
     val pdfDocument = PdfDocument()
@@ -563,4 +561,3 @@ private fun downloadFeeReceiptPdf(context: android.content.Context, tenantName: 
         e.printStackTrace()
     }
 }
->>>>>>> Stashed changes

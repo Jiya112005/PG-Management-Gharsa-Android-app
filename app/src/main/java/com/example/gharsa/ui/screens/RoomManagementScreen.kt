@@ -364,7 +364,7 @@ fun AddRoomDialog(
                     },
                     label = { Text("Total Beds / Capacity (1-10) *") },
                     singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Text),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -375,7 +375,7 @@ fun AddRoomDialog(
                     },
                     label = { Text("Rent Per Bed (₹) *") },
                     singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Text),
                     modifier = Modifier.fillMaxWidth()
                 )
 
