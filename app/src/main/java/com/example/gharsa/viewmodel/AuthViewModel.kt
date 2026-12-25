@@ -61,6 +61,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     var rooms by mutableStateOf<List<Room>>(emptyList())
         private set
 
+    var notices by mutableStateOf<List<com.example.gharsa.model.Notice>>(emptyList())
+        private set
+
     init {
         loadRooms()
         loadTenants()
@@ -388,6 +391,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 rents = dbHelper.getRents(currentUserEmail)
                 tenants = dbHelper.getAllTenants()
                 rooms = dbHelper.getAllRooms()
+                notices = dbHelper.getAllNotices()
 
                 val ticketsResp = withContext(Dispatchers.IO) {
                     RetrofitClient.apiService.getTickets(currentUserEmail)
@@ -590,6 +594,29 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 loadUserData()
                 showToast("Rent payment updated successfully!")
+            }
+        }
+    }
+
+    fun createNotice(title: String, message: String, priority: String, onSuccess: () -> Unit = {}) {
+        if (title.isBlank() || message.isBlank()) {
+            showToast("Please enter both notice title and message.")
+            return
+        }
+        val author = currentUserName.ifBlank { "Manager" }
+        val dateStr = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+        viewModelScope.launch {
+            try {
+                val success = dbHelper.createNotice(title, message, priority, author, dateStr)
+                if (success) {
+                    showToast("Notice posted successfully to Notice Board!")
+                    loadUserData()
+                    onSuccess()
+                } else {
+                    showToast("Failed to post notice.")
+                }
+            } catch (e: Exception) {
+                showToast("Error: ${e.localizedMessage}")
             }
         }
     }

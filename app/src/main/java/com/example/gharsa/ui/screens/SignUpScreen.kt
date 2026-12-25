@@ -86,57 +86,6 @@ fun SignUpScreen(viewModel: AuthViewModel, onBackToLogin: () -> Unit) {
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Role selector
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        val isResident = role == UserRole.RESIDENT
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isResident) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-                            shadowElevation = if (isResident) 2.dp else 0.dp,
-                            onClick = { role = UserRole.RESIDENT }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(Icons.Default.Bed, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (isResident) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "Resident", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (isResident) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (!isResident) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-                            shadowElevation = if (!isResident) 2.dp else 0.dp,
-                            onClick = { role = UserRole.MANAGER }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(Icons.Default.Domain, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (!isResident) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "Manager", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (!isResident) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
                 // Form fields
                 Column(
                     modifier = Modifier.fillMaxWidth(),

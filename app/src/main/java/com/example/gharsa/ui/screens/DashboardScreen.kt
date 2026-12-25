@@ -49,6 +49,15 @@ fun DashboardScreen(
     var ticketTitle by remember { mutableStateOf("") }
     var ticketDesc by remember { mutableStateOf("") }
 
+    var showPostNoticeDialog by remember { mutableStateOf(false) }
+    var noticeTitle by remember { mutableStateOf("") }
+    var noticeMessage by remember { mutableStateOf("") }
+    var noticePriority by remember { mutableStateOf("NORMAL") }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadUserData()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -83,6 +92,12 @@ fun DashboardScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        viewModel.loadUserData()
+                        viewModel.showToast("Refreshed latest data")
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh Data", tint = MaterialTheme.colorScheme.primary)
+                    }
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = MaterialTheme.colorScheme.primary)
                     }
@@ -150,8 +165,75 @@ fun DashboardScreen(
                     }
                 }
 
+                // Notice Board Card (Visible to BOTH Manager & Resident)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    shadowElevation = 1.dp
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Campaign, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text(text = "Notice Board & Announcements", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            }
+                            if (!isResident) {
+                                TextButton(onClick = { showPostNoticeDialog = true }) {
+                                    Text(text = "+ Post Notice", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Text(
+                                        text = "${viewModel.notices.size} Notices",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        if (viewModel.notices.isEmpty()) {
+                            Text(text = "No broadcast notices posted yet.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            viewModel.notices.forEachIndexed { index, notice ->
+                                val isUrgent = notice.priority.equals("URGENT", ignoreCase = true)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (isUrgent) {
+                                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer) {
+                                                    Text("URGENT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                                }
+                                            }
+                                            Text(text = notice.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        }
+                                        Text(text = notice.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(text = notice.date, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (index < viewModel.notices.size - 1) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHigh)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (isResident) {
                     // Resident Dash Content
+
                     // Rent Card
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -468,6 +550,68 @@ fun DashboardScreen(
                     },
                     dismissButton = {
                         TextButton(onClick = { showTicketDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+
+            if (showPostNoticeDialog) {
+                AlertDialog(
+                    onDismissRequest = { showPostNoticeDialog = false },
+                    title = { Text("Post New Announcement", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = noticeTitle,
+                                onValueChange = { noticeTitle = it },
+                                label = { Text("Notice Title") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = noticeMessage,
+                                onValueChange = { noticeMessage = it },
+                                label = { Text("Notice Message / Details") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 3
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Priority:", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                FilterChip(
+                                    selected = noticePriority == "NORMAL",
+                                    onClick = { noticePriority = "NORMAL" },
+                                    label = { Text("NORMAL") }
+                                )
+                                FilterChip(
+                                    selected = noticePriority == "URGENT",
+                                    onClick = { noticePriority = "URGENT" },
+                                    label = { Text("URGENT") }
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (noticeTitle.isNotBlank() && noticeMessage.isNotBlank()) {
+                                    viewModel.createNotice(noticeTitle, noticeMessage, noticePriority) {
+                                        noticeTitle = ""
+                                        noticeMessage = ""
+                                        showPostNoticeDialog = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Publish Notice")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showPostNoticeDialog = false }) {
                             Text("Cancel")
                         }
                     }

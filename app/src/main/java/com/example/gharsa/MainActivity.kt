@@ -10,29 +10,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.example.gharsa.manager.ManagerDashboardScreen
-import com.example.gharsa.manager.ManagerViewModel
-import com.example.gharsa.model.UserRole
 import com.example.gharsa.resident.ResidentDashboardScreen
 import com.example.gharsa.resident.ResidentViewModel
-import com.example.gharsa.ui.screens.DashboardScreen
 import com.example.gharsa.ui.screens.GuestWelcomeScreen
 import com.example.gharsa.ui.screens.LoginScreen
 import com.example.gharsa.ui.screens.MobileLoginScreen
 import com.example.gharsa.ui.screens.ProfileScreen
 import com.example.gharsa.ui.screens.RoomManagementScreen
 import com.example.gharsa.ui.screens.SignUpScreen
-import com.example.gharsa.ui.screens.TenantManagementScreen
 import com.example.gharsa.ui.theme.GharSaTheme
 import com.example.gharsa.viewmodel.AuthViewModel
 
-enum class Screen {
-    LOGIN, SIGN_UP, MOBILE_LOGIN, PROFILE, DASHBOARD, TENANT_MANAGEMENT, ROOM_MANAGEMENT, GUEST_WELCOME, RESIDENT_PORTAL, MANAGER_PORTAL, GUEST_ROOM_EXPLORATION
+enum class ResidentScreen {
+    LOGIN, SIGN_UP, MOBILE_LOGIN, PROFILE, RESIDENT_DASHBOARD, GUEST_WELCOME, GUEST_ROOM_EXPLORATION
 }
 
 class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
-    private val managerViewModel: ManagerViewModel by viewModels()
     private val residentViewModel: ResidentViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,10 +37,10 @@ class MainActivity : ComponentActivity() {
                 Surface(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    val backStack = remember { mutableStateListOf<Screen>(Screen.GUEST_WELCOME) }
-                    val currentScreen = backStack.lastOrNull() ?: Screen.GUEST_WELCOME
+                    val backStack = remember { mutableStateListOf<ResidentScreen>(ResidentScreen.GUEST_WELCOME) }
+                    val currentScreen = backStack.lastOrNull() ?: ResidentScreen.GUEST_WELCOME
 
-                    fun navigateTo(screen: Screen) {
+                    fun navigateTo(screen: ResidentScreen) {
                         backStack.add(screen)
                     }
 
@@ -66,83 +60,56 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (authViewModel.isLoggedIn) {
-                        if (!backStack.contains(Screen.DASHBOARD) &&
-                            !backStack.contains(Screen.RESIDENT_PORTAL) &&
-                            !backStack.contains(Screen.MANAGER_PORTAL)
-                        ) {
+                        if (!backStack.contains(ResidentScreen.RESIDENT_DASHBOARD)) {
                             backStack.clear()
-                            backStack.add(Screen.DASHBOARD)
+                            backStack.add(ResidentScreen.RESIDENT_DASHBOARD)
+                        }
+
+                        LaunchedEffect(authViewModel.currentUserEmail) {
+                            if (residentViewModel.currentUser == null && authViewModel.currentUserEmail.isNotBlank()) {
+                                residentViewModel.setCurrentUser(authViewModel.currentUserEmail)
+                            }
                         }
 
                         when (currentScreen) {
-                            Screen.PROFILE -> ProfileScreen(
+                            ResidentScreen.PROFILE -> ProfileScreen(
                                 viewModel = authViewModel,
                                 onBack = { popBackStack() }
                             )
-                            Screen.TENANT_MANAGEMENT -> {
-                                if (authViewModel.userRole == UserRole.MANAGER) {
-                                    TenantManagementScreen(
-                                        viewModel = authViewModel,
-                                        onBack = { popBackStack() }
-                                    )
-                                } else {
-                                    authViewModel.showToast("Access Denied: Manager privileges required for Tenant Directory.")
-                                    popBackStack()
-                                }
-                            }
-                            Screen.ROOM_MANAGEMENT -> RoomManagementScreen(
-                                viewModel = authViewModel,
-                                onBack = { popBackStack() }
-                            )
-                            Screen.MANAGER_PORTAL -> ManagerDashboardScreen(
-                                viewModel = managerViewModel
-                            )
-                            Screen.RESIDENT_PORTAL -> ResidentDashboardScreen(
+                            else -> ResidentDashboardScreen(
                                 viewModel = residentViewModel
-                            )
-                            else -> DashboardScreen(
-                                viewModel = authViewModel,
-                                onNavigateToProfile = { navigateTo(Screen.PROFILE) },
-                                onNavigateToTenantManagement = { navigateTo(Screen.TENANT_MANAGEMENT) },
-                                onNavigateToRoomManagement = { navigateTo(Screen.ROOM_MANAGEMENT) }
                             )
                         }
                     } else {
                         when (currentScreen) {
-                            Screen.LOGIN -> LoginScreen(
+                            ResidentScreen.LOGIN -> LoginScreen(
                                 viewModel = authViewModel,
-                                onNavigateToSignUp = { navigateTo(Screen.SIGN_UP) },
-                                onNavigateToMobileLogin = { navigateTo(Screen.MOBILE_LOGIN) }
+                                onNavigateToSignUp = { navigateTo(ResidentScreen.SIGN_UP) },
+                                onNavigateToMobileLogin = { navigateTo(ResidentScreen.MOBILE_LOGIN) }
                             )
-                            Screen.SIGN_UP -> SignUpScreen(
+                            ResidentScreen.SIGN_UP -> SignUpScreen(
                                 viewModel = authViewModel,
                                 onBackToLogin = { popBackStack() }
                             )
-                            Screen.MOBILE_LOGIN -> MobileLoginScreen(
+                            ResidentScreen.MOBILE_LOGIN -> MobileLoginScreen(
                                 viewModel = authViewModel,
                                 onBackToEmailLogin = { popBackStack() }
                             )
-                            Screen.MANAGER_PORTAL -> ManagerDashboardScreen(
-                                viewModel = managerViewModel
-                            )
-                            Screen.RESIDENT_PORTAL -> ResidentDashboardScreen(
-                                viewModel = residentViewModel
-                            )
-                            Screen.GUEST_ROOM_EXPLORATION -> RoomManagementScreen(
+                            ResidentScreen.GUEST_ROOM_EXPLORATION -> RoomManagementScreen(
                                 viewModel = authViewModel,
                                 onBack = { popBackStack() }
                             )
-                            Screen.GUEST_WELCOME -> GuestWelcomeScreen(
+                            ResidentScreen.GUEST_WELCOME -> GuestWelcomeScreen(
                                 viewModel = authViewModel,
-                                onNavigateToLogin = { navigateTo(Screen.LOGIN) },
-                                onNavigateToSignUp = { navigateTo(Screen.SIGN_UP) },
-                                onNavigateToExploreRooms = { navigateTo(Screen.GUEST_ROOM_EXPLORATION) }
+                                onNavigateToLogin = { navigateTo(ResidentScreen.LOGIN) },
+                                onNavigateToSignUp = { navigateTo(ResidentScreen.SIGN_UP) },
+                                onNavigateToExploreRooms = { navigateTo(ResidentScreen.GUEST_ROOM_EXPLORATION) }
                             )
                             else -> GuestWelcomeScreen(
                                 viewModel = authViewModel,
-                                onNavigateToLogin = { navigateTo(Screen.LOGIN) },
-                                onNavigateToSignUp = { navigateTo(Screen.SIGN_UP) },
-                                onNavigateToExploreRooms = { navigateTo(Screen.GUEST_ROOM_EXPLORATION) }
+                                onNavigateToLogin = { navigateTo(ResidentScreen.LOGIN) },
+                                onNavigateToSignUp = { navigateTo(ResidentScreen.SIGN_UP) },
+                                onNavigateToExploreRooms = { navigateTo(ResidentScreen.GUEST_ROOM_EXPLORATION) }
                             )
                         }
                     }

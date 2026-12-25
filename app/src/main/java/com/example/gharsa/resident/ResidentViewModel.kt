@@ -46,7 +46,19 @@ class ResidentViewModel(application: Application) : AndroidViewModel(application
     var ticketDescription by mutableStateOf("")
 
     init {
-        // Ready for login
+        viewModelScope.launch {
+            try {
+                val tenants = dbHelper.getAllTenants()
+                val residentEmail = tenants.firstOrNull { it.status == "ACTIVE" }?.email ?: "sneha.roy@example.com"
+                val user = dbHelper.getUserByEmail(residentEmail) ?: dbHelper.loginUser("sneha.roy@example.com", "pgSuperSecure99!")
+                if (user != null) {
+                    currentUser = user
+                    loadUserData(user.email)
+                }
+            } catch (e: Exception) {
+                // Fallback
+            }
+        }
     }
 
     fun login(email: String, pass: String) {
@@ -153,6 +165,16 @@ class ResidentViewModel(application: Application) : AndroidViewModel(application
         currentUser = null
         errorMessage = null
         toastMessage = "Logged out"
+    }
+
+    fun setCurrentUser(email: String) {
+        viewModelScope.launch {
+            val user = dbHelper.getUserByEmail(email)
+            if (user != null) {
+                currentUser = user
+                loadUserData(user.email)
+            }
+        }
     }
 
     fun clearToast() {

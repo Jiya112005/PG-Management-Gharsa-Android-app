@@ -23,4 +23,12 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Gharsa"
+
+// 2 Apps Setup: Resident App (:app) & Manager App (:apps:manager)
 include(":app")
+include(":apps:manager")
+
+// Shared Core Libraries
+include(":core:model")
+include(":core:database")
+
