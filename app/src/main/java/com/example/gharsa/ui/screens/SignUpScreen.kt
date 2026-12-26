@@ -14,12 +14,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.gharsa.viewmodel.AuthViewModel
+import com.example.gharsa.model.UserRole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,16 +31,17 @@ fun SignUpScreen(viewModel: AuthViewModel, onBackToLogin: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var mobile by remember { mutableStateOf("") }
-    var roomNumber by remember { mutableStateOf("101") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
+    var roomNumber by remember { mutableStateOf("304") }
+    var role by remember { mutableStateOf(UserRole.RESIDENT) }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Resident Registration", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                title = { Text("Create GharSa Account", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
                 navigationIcon = {
                     IconButton(onClick = onBackToLogin) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Login")
@@ -70,18 +73,18 @@ fun SignUpScreen(viewModel: AuthViewModel, onBackToLogin: () -> Unit) {
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.Bed,
+                        Icons.Default.PersonAdd,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.size(32.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(text = "GharSa Resident Portal", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(text = "Create your resident account & select room stay.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = "Join GharSa Community", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(text = "Register with email or mobile number to manage your PG stay", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // Form fields
                 Column(
@@ -118,15 +121,17 @@ fun SignUpScreen(viewModel: AuthViewModel, onBackToLogin: () -> Unit) {
                         singleLine = true
                     )
 
-                    OutlinedTextField(
-                        value = roomNumber,
-                        onValueChange = { roomNumber = it },
-                        label = { Text("Room Number (e.g. 101, 102, 304)") },
-                        leadingIcon = { Icon(Icons.Default.MeetingRoom, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true
-                    )
+                    if (role == UserRole.RESIDENT) {
+                        OutlinedTextField(
+                            value = roomNumber,
+                            onValueChange = { roomNumber = it },
+                            label = { Text("Room Number") },
+                            leadingIcon = { Icon(Icons.Default.MeetingRoom, contentDescription = null) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            singleLine = true
+                        )
+                    }
 
                     OutlinedTextField(
                         value = password,
@@ -175,7 +180,7 @@ fun SignUpScreen(viewModel: AuthViewModel, onBackToLogin: () -> Unit) {
 
                     Button(
                         onClick = {
-                            if (name.isBlank() || email.isBlank() || mobile.isBlank() || roomNumber.isBlank() || password.isBlank() || confirmPassword.isBlank()) {
+                            if (name.isBlank() || email.isBlank() || mobile.isBlank() || password.isBlank() || confirmPassword.isBlank()) {
                                 errorMsg = "Please fill in all required fields."
                             } else if (!email.contains("@") || !email.contains(".")) {
                                 errorMsg = "Please enter a valid email address."
@@ -191,11 +196,11 @@ fun SignUpScreen(viewModel: AuthViewModel, onBackToLogin: () -> Unit) {
                                     name = name,
                                     email = email,
                                     password = password,
-                                    role = "RESIDENT",
+                                    role = if (role == UserRole.RESIDENT) "RESIDENT" else "MANAGER",
                                     roomNumber = roomNumber,
                                     mobile = mobile,
                                     onSuccess = {
-                                        viewModel.showToast("Resident account created successfully! Please sign in.")
+                                        viewModel.showToast("Account created successfully! Please sign in.")
                                         onBackToLogin()
                                     },
                                     onError = { err ->
@@ -210,7 +215,7 @@ fun SignUpScreen(viewModel: AuthViewModel, onBackToLogin: () -> Unit) {
                         shape = RoundedCornerShape(28.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                     ) {
-                        Text(text = "Register Resident Account", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimary)
+                        Text(text = "Register Account", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
                     }

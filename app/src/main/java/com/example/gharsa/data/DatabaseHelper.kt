@@ -2,28 +2,27 @@ package com.example.gharsa.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import com.example.gharsa.network.UserResponse
-import com.example.gharsa.viewmodel.Rent
-import com.example.gharsa.viewmodel.Room
-import com.example.gharsa.viewmodel.RoomResident
-import com.example.gharsa.viewmodel.Tenant
-import com.example.gharsa.viewmodel.Ticket
+import com.example.gharsa.model.*
 import java.security.MessageDigest
 
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     companion object {
         private const val DATABASE_NAME = "GharSaDatabase.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 5
 
         // Table Names
         private const val TABLE_USERS = "users"
         private const val TABLE_TENANTS = "tenants"
         private const val TABLE_ROOMS = "rooms"
+        private const val TABLE_BEDS = "beds"
         private const val TABLE_TICKETS = "tickets"
         private const val TABLE_RENTS = "rents"
+        private const val TABLE_NOTICES = "notices"
+        private const val TABLE_RESERVATIONS = "reservations"
 
         // Users Columns
         private const val KEY_USER_EMAIL = "email"
@@ -55,6 +54,12 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         private const val KEY_ROOM_RENT = "rentPerBed"
         private const val KEY_ROOM_AC = "acType"
 
+        // Beds Columns
+        private const val KEY_BED_ID = "id"
+        private const val KEY_BED_ROOM = "roomNumber"
+        private const val KEY_BED_LABEL = "bedLabel"
+        private const val KEY_BED_STATUS = "status"
+
         // Tickets Columns
         private const val KEY_TICKET_ID = "id"
         private const val KEY_TICKET_EMAIL = "residentEmail"
@@ -70,7 +75,49 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         private const val KEY_RENT_STATUS = "status"
         private const val KEY_RENT_DUE_DATE = "dueDate"
         private const val KEY_RENT_MONTH = "month"
+
+        // Notices Columns
+        private const val KEY_NOTICE_ID = "id"
+        private const val KEY_NOTICE_TITLE = "title"
+        private const val KEY_NOTICE_MESSAGE = "message"
+        private const val KEY_NOTICE_PRIORITY = "priority"
+        private const val KEY_NOTICE_CREATED_BY = "createdBy"
+        private const val KEY_NOTICE_DATE = "date"
+
+        // Reservations Columns
+        private const val KEY_RES_ID = "id"
+        private const val KEY_RES_ROOM = "roomNumber"
+        private const val KEY_RES_BED = "bedNumber"
+        private const val KEY_RES_GUEST = "guestName"
+        private const val KEY_RES_MOBILE = "guestMobile"
+        private const val KEY_RES_STATUS = "status"
     }
+
+    private fun createNoticesTableSql(): String =
+        "CREATE TABLE IF NOT EXISTS $TABLE_NOTICES(" +
+            "$KEY_NOTICE_ID INTEGER PRIMARY KEY AUTOINCREMENT," +
+            "$KEY_NOTICE_TITLE TEXT NOT NULL," +
+            "$KEY_NOTICE_MESSAGE TEXT NOT NULL," +
+            "$KEY_NOTICE_PRIORITY TEXT NOT NULL," +
+            "$KEY_NOTICE_CREATED_BY TEXT NOT NULL," +
+            "$KEY_NOTICE_DATE TEXT NOT NULL)"
+
+    private fun createReservationsTableSql(): String =
+        "CREATE TABLE IF NOT EXISTS $TABLE_RESERVATIONS(" +
+            "$KEY_RES_ID INTEGER PRIMARY KEY AUTOINCREMENT," +
+            "$KEY_RES_ROOM TEXT NOT NULL," +
+            "$KEY_RES_BED TEXT NOT NULL," +
+            "$KEY_RES_GUEST TEXT NOT NULL," +
+            "$KEY_RES_MOBILE TEXT NOT NULL," +
+            "$KEY_RES_STATUS TEXT NOT NULL)"
+
+    private fun createBedsTableSql(): String =
+        "CREATE TABLE IF NOT EXISTS $TABLE_BEDS(" +
+            "$KEY_BED_ID INTEGER PRIMARY KEY AUTOINCREMENT," +
+            "$KEY_BED_ROOM TEXT NOT NULL," +
+            "$KEY_BED_LABEL TEXT NOT NULL," +
+            "$KEY_BED_STATUS TEXT NOT NULL DEFAULT 'VACANT'," +
+            "UNIQUE($KEY_BED_ROOM, $KEY_BED_LABEL))"
 
     override fun onCreate(db: SQLiteDatabase) {
         val createUsersTable = ("CREATE TABLE " + TABLE_USERS + "("
@@ -122,45 +169,52 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         db.execSQL(createUsersTable)
         db.execSQL(createTenantsTable)
         db.execSQL(createRoomsTable)
+        db.execSQL(createBedsTableSql())
         db.execSQL(createTicketsTable)
         db.execSQL(createRentsTable)
+        db.execSQL(createNoticesTableSql())
+        db.execSQL(createReservationsTableSql())
 
         seedInitialData(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_USERS")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_TENANTS")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_ROOMS")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_TICKETS")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_RENTS")
-        onCreate(db)
+        if (oldVersion < 5) {
+            db.execSQL("DROP TABLE IF EXISTS $TABLE_USERS")
+            db.execSQL("DROP TABLE IF EXISTS $TABLE_TENANTS")
+            db.execSQL("DROP TABLE IF EXISTS $TABLE_ROOMS")
+            db.execSQL("DROP TABLE IF EXISTS $TABLE_BEDS")
+            db.execSQL("DROP TABLE IF EXISTS $TABLE_TICKETS")
+            db.execSQL("DROP TABLE IF EXISTS $TABLE_RENTS")
+            db.execSQL("DROP TABLE IF EXISTS $TABLE_NOTICES")
+            db.execSQL("DROP TABLE IF EXISTS $TABLE_RESERVATIONS")
+            onCreate(db)
+        }
     }
 
     private fun seedInitialData(db: SQLiteDatabase) {
-        // Seed Default Users
+        // Seed Standard Initial Users (1 Resident, 1 Manager)
         insertUserRaw(db, "sneha.roy@example.com", "pgSuperSecure99!", "Sneha Roy", "RESIDENT", "304", "9876543210")
         insertUserRaw(db, "manager.rajesh@gharsa.in", "admin123", "Rajesh Manager", "MANAGER", "Office", "9123456789")
-        insertUserRaw(db, "rahul.sharma@example.com", "pass123", "Rahul Sharma", "RESIDENT", "101", "9898989898")
-        insertUserRaw(db, "ananya.das@example.com", "pass123", "Ananya Das", "RESIDENT", "102", "9123412345")
 
-        // Seed Default Tenants
+        // Seed Active Resident Tenant Record
         insertTenantRaw(db, "sneha.roy@example.com", "Sneha Roy", "9876543210", "304", "Bed A", "12 Park Street, Kolkata", "9876500000", "2024-01-15", "ACTIVE", "6500", "PAID")
-        insertTenantRaw(db, "rahul.sharma@example.com", "Rahul Sharma", "9898989898", "101", "Bed A", "MG Road, Bangalore", "9898900000", "2024-02-01", "ACTIVE", "6000", "PENDING")
-        insertTenantRaw(db, "ananya.das@example.com", "Ananya Das", "9123412345", "102", "Bed B", "Sector 5, Salt Lake", "9123400000", "2024-03-10", "PENDING", "5500", "PENDING")
 
-        // Seed Default Rooms
-        insertRoomRaw(db, "101", "1st Floor", 2, 1, "6000", "AC")
-        insertRoomRaw(db, "102", "1st Floor", 3, 1, "5500", "NON_AC")
+        // Seed Initial Rooms
+        insertRoomRaw(db, "101", "1st Floor", 2, 0, "6000", "AC")
+        insertRoomRaw(db, "102", "1st Floor", 3, 0, "5500", "NON_AC")
         insertRoomRaw(db, "304", "3rd Floor", 2, 1, "6500", "AC")
+    }
 
-        // Seed Default Rents
-        insertRentRaw(db, "sneha.roy@example.com", "6500", "PAID", "5th of Month", "Current Month")
-        insertRentRaw(db, "rahul.sharma@example.com", "6000", "PENDING", "5th of Month", "Current Month")
-        insertRentRaw(db, "ananya.das@example.com", "5500", "PENDING", "5th of Month", "Current Month")
-
-        // Seed Default Tickets
-        insertTicketRaw(db, "sneha.roy@example.com", "Water Heater Leakage", "Geyser leaking water in bathroom 304", "IN_PROGRESS", "2024-03-01")
+    private fun insertNoticeRaw(db: SQLiteDatabase, title: String, message: String, priority: String, createdBy: String, date: String) {
+        val cv = ContentValues().apply {
+            put(KEY_NOTICE_TITLE, title)
+            put(KEY_NOTICE_MESSAGE, message)
+            put(KEY_NOTICE_PRIORITY, priority)
+            put(KEY_NOTICE_CREATED_BY, createdBy)
+            put(KEY_NOTICE_DATE, date)
+        }
+        db.insert(TABLE_NOTICES, null, cv)
     }
 
     private fun hashPassword(password: String): String {
@@ -207,6 +261,16 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(KEY_ROOM_AC, acType)
         }
         db.insertWithOnConflict(TABLE_ROOMS, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+
+        for (i in 0 until capacity) {
+            val bedLabel = "Bed ${('A' + i)}"
+            val cvBed = ContentValues().apply {
+                put(KEY_BED_ROOM, roomNumber)
+                put(KEY_BED_LABEL, bedLabel)
+                put(KEY_BED_STATUS, "VACANT")
+            }
+            db.insertWithOnConflict(TABLE_BEDS, null, cvBed, SQLiteDatabase.CONFLICT_IGNORE)
+        }
     }
 
     private fun insertRentRaw(db: SQLiteDatabase, email: String, amount: String, status: String, dueDate: String, month: String) {
@@ -285,6 +349,32 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
     }
 
+    fun findUserByEmailOrMobile(identifier: String): UserResponse? {
+        val db = this.readableDatabase
+        val query = "$KEY_USER_EMAIL=? OR $KEY_USER_MOBILE=?"
+        val cursor = db.query(
+            TABLE_USERS,
+            arrayOf(KEY_USER_EMAIL, KEY_USER_NAME, KEY_USER_ROLE, KEY_USER_ROOM, KEY_USER_MOBILE),
+            query,
+            arrayOf(identifier.trim(), identifier.trim()),
+            null, null, null
+        )
+        return if (cursor.moveToFirst()) {
+            val user = UserResponse(
+                email = cursor.getString(0),
+                name = cursor.getString(1),
+                role = cursor.getString(2),
+                roomNumber = cursor.getString(3),
+                mobile = cursor.getString(4)
+            )
+            cursor.close()
+            user
+        } else {
+            cursor.close()
+            null
+        }
+    }
+
     fun signUpUser(name: String, email: String, pass: String, role: String, roomNumber: String, mobile: String): Boolean {
         val db = this.writableDatabase
         val cv = ContentValues().apply {
@@ -313,6 +403,15 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         return getUserByEmail(email)
     }
 
+    fun resetPasswordByEmail(email: String, newPass: String): Boolean {
+        val db = this.writableDatabase
+        val cv = ContentValues().apply {
+            put(KEY_USER_PASSWORD, hashPassword(newPass))
+        }
+        val count = db.update(TABLE_USERS, cv, "$KEY_USER_EMAIL=?", arrayOf(email.trim()))
+        return count > 0
+    }
+
     fun getUserByEmail(email: String): UserResponse? {
         val db = this.readableDatabase
         val cursor = db.query(
@@ -336,41 +435,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             cursor.close()
             null
         }
-    }
-
-    fun findUserByEmailOrMobile(identifier: String): UserResponse? {
-        val db = this.readableDatabase
-        val query = "$KEY_USER_EMAIL=? OR $KEY_USER_MOBILE=?"
-        val cursor = db.query(
-            TABLE_USERS,
-            arrayOf(KEY_USER_EMAIL, KEY_USER_NAME, KEY_USER_ROLE, KEY_USER_ROOM, KEY_USER_MOBILE),
-            query,
-            arrayOf(identifier.trim(), identifier.trim()),
-            null, null, null
-        )
-        return if (cursor.moveToFirst()) {
-            val user = UserResponse(
-                email = cursor.getString(0),
-                name = cursor.getString(1),
-                role = cursor.getString(2),
-                roomNumber = cursor.getString(3),
-                mobile = cursor.getString(4)
-            )
-            cursor.close()
-            user
-        } else {
-            cursor.close()
-            null
-        }
-    }
-
-    fun resetPasswordByEmail(email: String, newPass: String): Boolean {
-        val db = this.writableDatabase
-        val cv = ContentValues().apply {
-            put(KEY_USER_PASSWORD, hashPassword(newPass))
-        }
-        val count = db.update(TABLE_USERS, cv, "$KEY_USER_EMAIL=?", arrayOf(email.trim()))
-        return count > 0
     }
 
     fun getAllTenants(): List<Tenant> {
@@ -400,29 +464,124 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         return list
     }
 
+    fun getTenantByEmail(email: String): Tenant? {
+        val db = this.readableDatabase
+        val cursor = db.query(
+            TABLE_TENANTS,
+            null,
+            "$KEY_TENANT_EMAIL=?",
+            arrayOf(email.trim().lowercase()),
+            null, null, null
+        )
+        return if (cursor.moveToFirst()) {
+            val tenant = Tenant(
+                email = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_EMAIL)),
+                name = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_NAME)),
+                mobile = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_MOBILE)),
+                roomNumber = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_ROOM)),
+                bedNumber = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_BED)),
+                address = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_ADDRESS)) ?: "",
+                emergencyContact = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_EMERGENCY)) ?: "",
+                joiningDate = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_JOIN_DATE)) ?: "",
+                status = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_STATUS)),
+                monthlyRent = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_RENT)),
+                rentStatus = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_RENT_STATUS))
+            )
+            cursor.close()
+            tenant
+        } else {
+            cursor.close()
+            null
+        }
+    }
+
+    fun addReservation(roomNumber: String, bedNumber: String, guestName: String, guestMobile: String): Boolean {
+        val db = this.writableDatabase
+        val cv = ContentValues().apply {
+            put(KEY_RES_ROOM, roomNumber.trim())
+            put(KEY_RES_BED, bedNumber.trim())
+            put(KEY_RES_GUEST, guestName.trim())
+            put(KEY_RES_MOBILE, guestMobile.trim())
+            put(KEY_RES_STATUS, "RESERVED")
+        }
+        val result = db.insert(TABLE_RESERVATIONS, null, cv)
+        return result != -1L
+    }
+
+    fun getAllReservations(): List<Reservation> {
+        val list = mutableListOf<Reservation>()
+        val db = this.readableDatabase
+        val cursor = db.query(TABLE_RESERVATIONS, null, "$KEY_RES_STATUS='RESERVED'", null, null, null, "$KEY_RES_ID DESC")
+        if (cursor.moveToFirst()) {
+            do {
+                list.add(
+                    Reservation(
+                        id = cursor.getLong(cursor.getColumnIndexOrThrow(KEY_RES_ID)),
+                        roomNumber = cursor.getString(cursor.getColumnIndexOrThrow(KEY_RES_ROOM)),
+                        bedNumber = cursor.getString(cursor.getColumnIndexOrThrow(KEY_RES_BED)),
+                        guestName = cursor.getString(cursor.getColumnIndexOrThrow(KEY_RES_GUEST)),
+                        guestMobile = cursor.getString(cursor.getColumnIndexOrThrow(KEY_RES_MOBILE)),
+                        status = cursor.getString(cursor.getColumnIndexOrThrow(KEY_RES_STATUS))
+                    )
+                )
+            } while (cursor.moveToNext())
+        }
+        cursor.close()
+        return list
+    }
+
     fun addTenant(name: String, phone: String, email: String, address: String, emergencyContact: String, joiningDate: String, roomNumber: String, bedNumber: String, monthlyRent: String): Boolean {
         val db = this.writableDatabase
-        val cleanEmail = if (email.isBlank()) "${phone.trim()}@gharsa.user" else email.trim().lowercase()
+        val cleanName = name.trim()
+        val cleanPhone = phone.trim()
+        val cleanRoom = roomNumber.trim()
+        val cleanBed = bedNumber.trim()
+        val cleanRent = monthlyRent.trim()
+        val cleanEmail = if (email.isBlank()) "$cleanPhone@gharsa.user" else email.trim().lowercase()
+
+        val rooms = getAllRooms()
+        val targetRoom = rooms.firstOrNull { it.roomNumber.equals(cleanRoom, ignoreCase = true) }
+        if (targetRoom != null && targetRoom.occupiedCount >= targetRoom.capacity) {
+            return false // Room Capacity Exceeded
+        }
+
+        val allTenants = getAllTenants()
+        val bedOccupied = allTenants.any {
+            it.roomNumber.equals(cleanRoom, ignoreCase = true) &&
+                it.bedNumber.equals(cleanBed, ignoreCase = true) &&
+                (it.status == "ACTIVE" || it.status == "NOTICE_PERIOD")
+        }
+        if (bedOccupied) {
+            return false // Bed is already occupied or in notice period
+        }
+
+        val reservations = getAllReservations()
+        val bedReserved = reservations.any {
+            it.roomNumber.equals(cleanRoom, ignoreCase = true) &&
+                it.bedNumber.equals(cleanBed, ignoreCase = true) &&
+                it.status == "RESERVED"
+        }
+        if (bedReserved) {
+            return false // Bed is reserved for an upcoming booking
+        }
 
         val cv = ContentValues().apply {
             put(KEY_TENANT_EMAIL, cleanEmail)
-            put(KEY_TENANT_NAME, name)
-            put(KEY_TENANT_MOBILE, phone)
-            put(KEY_TENANT_ROOM, roomNumber)
-            put(KEY_TENANT_BED, bedNumber)
-            put(KEY_TENANT_ADDRESS, address)
-            put(KEY_TENANT_EMERGENCY, emergencyContact)
-            put(KEY_TENANT_JOIN_DATE, joiningDate)
+            put(KEY_TENANT_NAME, cleanName)
+            put(KEY_TENANT_MOBILE, cleanPhone)
+            put(KEY_TENANT_ROOM, cleanRoom)
+            put(KEY_TENANT_BED, cleanBed)
+            put(KEY_TENANT_ADDRESS, address.trim())
+            put(KEY_TENANT_EMERGENCY, emergencyContact.trim())
+            put(KEY_TENANT_JOIN_DATE, joiningDate.trim())
             put(KEY_TENANT_STATUS, "ACTIVE")
-            put(KEY_TENANT_RENT, monthlyRent)
+            put(KEY_TENANT_RENT, cleanRent)
             put(KEY_TENANT_RENT_STATUS, "PENDING")
         }
         val result = db.insertWithOnConflict(TABLE_TENANTS, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
 
-        // Also add user record if not present
-        insertUserRaw(db, cleanEmail, "tenant123", name, "RESIDENT", roomNumber, phone)
-        // Add rent due entry
-        insertRentRaw(db, cleanEmail, monthlyRent, "PENDING", "5th of Month", "Current Month")
+        insertUserRaw(db, cleanEmail, "tenant123", cleanName, "RESIDENT", cleanRoom, cleanPhone)
+        insertRentRaw(db, cleanEmail, cleanRent, "PENDING", "5th of Month", "Current Month")
 
         return result != -1L
     }
@@ -438,7 +597,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(KEY_TENANT_ROOM, roomNumber)
             put(KEY_TENANT_BED, bedNumber)
             put(KEY_TENANT_RENT, monthlyRent)
-            put(KEY_TENANT_STATUS, status)
+            put(KEY_TENANT_STATUS, status.uppercase())
         }
         val count = db.update(TABLE_TENANTS, cv, "$KEY_TENANT_EMAIL=?", arrayOf(email))
         return count > 0
@@ -447,7 +606,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     fun setTenantStatus(email: String, status: String): Boolean {
         val db = this.writableDatabase
         val cv = ContentValues().apply {
-            put(KEY_TENANT_STATUS, status)
+            put(KEY_TENANT_STATUS, status.uppercase())
         }
         val count = db.update(TABLE_TENANTS, cv, "$KEY_TENANT_EMAIL=?", arrayOf(email))
         return count > 0
@@ -459,6 +618,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         val cursor = db.rawQuery("SELECT * FROM $TABLE_ROOMS ORDER BY $KEY_ROOM_NUMBER ASC", null)
 
         val allTenants = getAllTenants()
+        val reservations = getAllReservations()
 
         if (cursor.moveToFirst()) {
             do {
@@ -469,8 +629,76 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 val rentPerBed = cursor.getString(cursor.getColumnIndexOrThrow(KEY_ROOM_RENT))
                 val acType = cursor.getString(cursor.getColumnIndexOrThrow(KEY_ROOM_AC))
 
-                val roomResidents = allTenants.filter { it.roomNumber == roomNum && it.status == "ACTIVE" }.map {
+                val roomResidents = allTenants.filter {
+                    it.roomNumber.trim().equals(roomNum.trim(), ignoreCase = true) &&
+                        (it.status == "ACTIVE" || it.status == "NOTICE_PERIOD")
+                }.map {
                     RoomResident(it.email, it.name, it.roomNumber, it.bedNumber, it.mobile)
+                }
+
+                val bedsCursor = db.query(
+                    TABLE_BEDS,
+                    null,
+                    "$KEY_BED_ROOM=?",
+                    arrayOf(roomNum),
+                    null, null, "$KEY_BED_LABEL ASC"
+                )
+                val bedLabelsFromDb = mutableListOf<String>()
+                if (bedsCursor.moveToFirst()) {
+                    do {
+                        val label = bedsCursor.getString(bedsCursor.getColumnIndexOrThrow(KEY_BED_LABEL))
+                        bedLabelsFromDb.add(label)
+                    } while (bedsCursor.moveToNext())
+                }
+                bedsCursor.close()
+
+                val bedNamesToRender = if (bedLabelsFromDb.isNotEmpty()) {
+                    bedLabelsFromDb
+                } else {
+                    val dbWritable = this.writableDatabase
+                    val autoBeds = mutableListOf<String>()
+                    for (i in 0 until capacity) {
+                        val bedLabel = "Bed ${('A' + i)}"
+                        val cvBed = ContentValues().apply {
+                            put(KEY_BED_ROOM, roomNum)
+                            put(KEY_BED_LABEL, bedLabel)
+                            put(KEY_BED_STATUS, "VACANT")
+                        }
+                        dbWritable.insertWithOnConflict(TABLE_BEDS, null, cvBed, SQLiteDatabase.CONFLICT_IGNORE)
+                        autoBeds.add(bedLabel)
+                    }
+                    autoBeds
+                }
+
+                val bedsList = mutableListOf<BedStatusInfo>()
+                for (bedName in bedNamesToRender) {
+                    val occupant = roomResidents.firstOrNull { it.bedNumber.trim().equals(bedName, ignoreCase = true) }
+                    val tenantObj = allTenants.firstOrNull {
+                        it.roomNumber.trim().equals(roomNum.trim(), ignoreCase = true) &&
+                            it.bedNumber.trim().equals(bedName, ignoreCase = true) &&
+                            (it.status == "ACTIVE" || it.status == "NOTICE_PERIOD")
+                    }
+                    val reservation = reservations.firstOrNull {
+                        it.roomNumber.trim().equals(roomNum.trim(), ignoreCase = true) &&
+                            it.bedNumber.trim().equals(bedName, ignoreCase = true) &&
+                            it.status == "RESERVED"
+                    }
+
+                    val bedStatus = when {
+                        tenantObj?.status == "NOTICE_PERIOD" -> "NOTICE_PERIOD"
+                        occupant != null -> "OCCUPIED"
+                        reservation != null -> "RESERVED"
+                        else -> "VACANT"
+                    }
+
+                    bedsList.add(
+                        BedStatusInfo(
+                            bedNumber = bedName,
+                            status = bedStatus,
+                            occupantName = occupant?.name ?: reservation?.guestName,
+                            occupantMobile = occupant?.mobile ?: reservation?.guestMobile
+                        )
+                    )
                 }
 
                 roomsList.add(
@@ -482,7 +710,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                         occupiedCount = roomResidents.size,
                         rentPerBed = rentPerBed,
                         acType = acType,
-                        residents = roomResidents
+                        residents = roomResidents,
+                        beds = bedsList
                     )
                 )
             } while (cursor.moveToNext())
@@ -491,18 +720,60 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         return roomsList
     }
 
-    fun createRoom(roomNumber: String, floor: String, capacity: Int, rentPerBed: String, acType: String): Boolean {
-        val db = this.writableDatabase
-        val cv = ContentValues().apply {
-            put(KEY_ROOM_NUMBER, roomNumber)
-            put(KEY_ROOM_FLOOR, floor)
-            put(KEY_ROOM_CAPACITY, capacity)
-            put(KEY_ROOM_OCCUPIED, 0)
-            put(KEY_ROOM_RENT, rentPerBed)
-            put(KEY_ROOM_AC, acType)
+    fun isBedOccupied(roomNumber: String, bedNumber: String, currentTenantEmail: String? = null): Boolean {
+        val db = this.readableDatabase
+        val query = "SELECT * FROM $TABLE_TENANTS WHERE LOWER(TRIM($KEY_TENANT_ROOM))=LOWER(?) AND LOWER(TRIM($KEY_TENANT_BED))=LOWER(?) AND $KEY_TENANT_STATUS='ACTIVE'"
+        val cursor = db.rawQuery(query, arrayOf(roomNumber.trim(), bedNumber.trim()))
+        val isOccupied = if (cursor.moveToFirst()) {
+            val occupiedEmail = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TENANT_EMAIL))
+            currentTenantEmail == null || !occupiedEmail.equals(currentTenantEmail.trim(), ignoreCase = true)
+        } else {
+            false
         }
-        val result = db.insertWithOnConflict(TABLE_ROOMS, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
-        return result != -1L
+        cursor.close()
+        return isOccupied
+    }
+
+    @Throws(SQLiteConstraintException::class)
+    fun createRoom(roomNumber: String, floor: String, capacity: Int, rentPerBed: String, acType: String): Boolean {
+        val cleanRoomNum = roomNumber.trim()
+        val cleanFloor = floor.trim()
+        val cleanRent = rentPerBed.trim()
+        val cleanAc = acType.trim()
+
+        val db = this.writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply {
+                put(KEY_ROOM_NUMBER, cleanRoomNum)
+                put(KEY_ROOM_FLOOR, cleanFloor)
+                put(KEY_ROOM_CAPACITY, capacity)
+                put(KEY_ROOM_OCCUPIED, 0)
+                put(KEY_ROOM_RENT, cleanRent)
+                put(KEY_ROOM_AC, cleanAc)
+            }
+            val result = db.insertOrThrow(TABLE_ROOMS, null, cv)
+            if (result == -1L) {
+                return false
+            }
+
+            for (i in 0 until capacity) {
+                val bedLabel = "Bed ${('A' + i)}"
+                val cvBed = ContentValues().apply {
+                    put(KEY_BED_ROOM, cleanRoomNum)
+                    put(KEY_BED_LABEL, bedLabel)
+                    put(KEY_BED_STATUS, "VACANT")
+                }
+                db.insertOrThrow(TABLE_BEDS, null, cvBed)
+            }
+
+            db.setTransactionSuccessful()
+            return true
+        } catch (e: SQLiteConstraintException) {
+            throw e
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun getTickets(residentEmail: String): List<Ticket> {
@@ -525,6 +796,37 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
         cursor.close()
         return list
+    }
+
+    fun getAllTickets(): List<Ticket> {
+        val list = mutableListOf<Ticket>()
+        val db = this.readableDatabase
+        val cursor = db.query(TABLE_TICKETS, null, null, null, null, null, "$KEY_TICKET_ID DESC")
+        if (cursor.moveToFirst()) {
+            do {
+                list.add(
+                    Ticket(
+                        id = cursor.getLong(cursor.getColumnIndexOrThrow(KEY_TICKET_ID)),
+                        residentEmail = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TICKET_EMAIL)),
+                        title = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TICKET_TITLE)),
+                        description = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TICKET_DESC)),
+                        status = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TICKET_STATUS)),
+                        date = cursor.getString(cursor.getColumnIndexOrThrow(KEY_TICKET_DATE))
+                    )
+                )
+            } while (cursor.moveToNext())
+        }
+        cursor.close()
+        return list
+    }
+
+    fun updateTicketStatus(ticketId: Long, newStatus: String): Boolean {
+        val db = this.writableDatabase
+        val cv = ContentValues().apply {
+            put(KEY_TICKET_STATUS, newStatus)
+        }
+        val count = db.update(TABLE_TICKETS, cv, "$KEY_TICKET_ID=?", arrayOf(ticketId.toString()))
+        return count > 0
     }
 
     fun createTicket(residentEmail: String, title: String, description: String, date: String): Boolean {
@@ -568,6 +870,47 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(KEY_RENT_STATUS, "PAID")
         }
         val count = db.update(TABLE_RENTS, cv, "$KEY_RENT_ID=?", arrayOf(rentId.toString()))
+        return count > 0
+    }
+
+    fun getAllNotices(): List<Notice> {
+        val list = mutableListOf<Notice>()
+        val db = this.readableDatabase
+        val cursor = db.query(TABLE_NOTICES, null, null, null, null, null, "$KEY_NOTICE_ID DESC")
+        if (cursor.moveToFirst()) {
+            do {
+                list.add(
+                    Notice(
+                        id = cursor.getLong(cursor.getColumnIndexOrThrow(KEY_NOTICE_ID)),
+                        title = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_TITLE)),
+                        message = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_MESSAGE)),
+                        priority = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_PRIORITY)),
+                        createdBy = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_CREATED_BY)),
+                        date = cursor.getString(cursor.getColumnIndexOrThrow(KEY_NOTICE_DATE))
+                    )
+                )
+            } while (cursor.moveToNext())
+        }
+        cursor.close()
+        return list
+    }
+
+    fun createNotice(title: String, message: String, priority: String, createdBy: String, date: String): Boolean {
+        val db = this.writableDatabase
+        val cv = ContentValues().apply {
+            put(KEY_NOTICE_TITLE, title.trim())
+            put(KEY_NOTICE_MESSAGE, message.trim())
+            put(KEY_NOTICE_PRIORITY, priority.trim().uppercase())
+            put(KEY_NOTICE_CREATED_BY, createdBy.trim())
+            put(KEY_NOTICE_DATE, date.trim())
+        }
+        val result = db.insert(TABLE_NOTICES, null, cv)
+        return result != -1L
+    }
+
+    fun deleteNotice(noticeId: Long): Boolean {
+        val db = this.writableDatabase
+        val count = db.delete(TABLE_NOTICES, "$KEY_NOTICE_ID=?", arrayOf(noticeId.toString()))
         return count > 0
     }
 }

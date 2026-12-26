@@ -25,8 +25,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.gharsa.model.UserRole
 import com.example.gharsa.viewmodel.AuthViewModel
-import com.example.gharsa.viewmodel.UserRole
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)

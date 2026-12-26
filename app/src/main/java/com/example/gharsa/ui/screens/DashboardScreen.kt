@@ -24,9 +24,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.gharsa.model.UserRole
 import com.example.gharsa.viewmodel.AuthViewModel
-import com.example.gharsa.viewmodel.UserRole
 import kotlinx.coroutines.delay
+import android.content.ContentValues
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.OutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,6 +49,15 @@ fun DashboardScreen(
     var showTicketDialog by remember { mutableStateOf(false) }
     var ticketTitle by remember { mutableStateOf("") }
     var ticketDesc by remember { mutableStateOf("") }
+
+    var showPostNoticeDialog by remember { mutableStateOf(false) }
+    var noticeTitle by remember { mutableStateOf("") }
+    var noticeMessage by remember { mutableStateOf("") }
+    var noticePriority by remember { mutableStateOf("NORMAL") }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadUserData()
+    }
 
     Scaffold(
         topBar = {
@@ -77,6 +93,12 @@ fun DashboardScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        viewModel.loadUserData()
+                        viewModel.showToast("Refreshed latest data")
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh Data", tint = MaterialTheme.colorScheme.primary)
+                    }
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = MaterialTheme.colorScheme.primary)
                     }
@@ -144,8 +166,75 @@ fun DashboardScreen(
                     }
                 }
 
+                // Notice Board Card (Visible to BOTH Manager & Resident)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    shadowElevation = 1.dp
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Campaign, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text(text = "Notice Board & Announcements", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            }
+                            if (!isResident) {
+                                TextButton(onClick = { showPostNoticeDialog = true }) {
+                                    Text(text = "+ Post Notice", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Text(
+                                        text = "${viewModel.notices.size} Notices",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        if (viewModel.notices.isEmpty()) {
+                            Text(text = "No broadcast notices posted yet.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            viewModel.notices.forEachIndexed { index, notice ->
+                                val isUrgent = notice.priority.equals("URGENT", ignoreCase = true)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (isUrgent) {
+                                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer) {
+                                                    Text("URGENT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                                }
+                                            }
+                                            Text(text = notice.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        }
+                                        Text(text = notice.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(text = notice.date, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (index < viewModel.notices.size - 1) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHigh)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (isResident) {
                     // Resident Dash Content
+
                     // Rent Card
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -469,6 +558,68 @@ fun DashboardScreen(
                 )
             }
 
+            if (showPostNoticeDialog) {
+                AlertDialog(
+                    onDismissRequest = { showPostNoticeDialog = false },
+                    title = { Text("Post New Announcement", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = noticeTitle,
+                                onValueChange = { noticeTitle = it },
+                                label = { Text("Notice Title") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = noticeMessage,
+                                onValueChange = { noticeMessage = it },
+                                label = { Text("Notice Message / Details") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 3
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Priority:", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                FilterChip(
+                                    selected = noticePriority == "NORMAL",
+                                    onClick = { noticePriority = "NORMAL" },
+                                    label = { Text("NORMAL") }
+                                )
+                                FilterChip(
+                                    selected = noticePriority == "URGENT",
+                                    onClick = { noticePriority = "URGENT" },
+                                    label = { Text("URGENT") }
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (noticeTitle.isNotBlank() && noticeMessage.isNotBlank()) {
+                                    viewModel.createNotice(noticeTitle, noticeMessage, noticePriority) {
+                                        noticeTitle = ""
+                                        noticeMessage = ""
+                                        showPostNoticeDialog = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Publish Notice")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showPostNoticeDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+
             // Toast Snackbar Overlay
             AnimatedVisibility(
                 visible = viewModel.toastMessage != null,
@@ -510,5 +661,56 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+}
+
+private fun downloadFeeReceiptPdf(context: android.content.Context, tenantName: String, roomNumber: String, amount: String, month: String) {
+    val pdfDocument = PdfDocument()
+    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+    val page = pdfDocument.startPage(pageInfo)
+    val canvas: Canvas = page.canvas
+    val paint = Paint().apply {
+        textSize = 14f
+        color = android.graphics.Color.BLACK
+    }
+
+    paint.textSize = 22f
+    paint.isFakeBoldText = true
+    canvas.drawText("GharSa PG Hub - Fee Receipt", 40f, 60f, paint)
+
+    paint.textSize = 14f
+    paint.isFakeBoldText = false
+    val currentDateStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+    canvas.drawText("Date: $currentDateStr", 40f, 100f, paint)
+    canvas.drawText("----------------------------------------------------------------", 40f, 120f, paint)
+    canvas.drawText("Tenant Name: $tenantName", 40f, 160f, paint)
+    canvas.drawText("Room Number: $roomNumber", 40f, 190f, paint)
+    canvas.drawText("Billing Month: $month", 40f, 220f, paint)
+    canvas.drawText("Amount Paid: Rs. $amount", 40f, 250f, paint)
+    canvas.drawText("Status: PAID", 40f, 280f, paint)
+    canvas.drawText("----------------------------------------------------------------", 40f, 310f, paint)
+    canvas.drawText("Thank you for staying with GharSa PG Hub!", 40f, 350f, paint)
+
+    pdfDocument.finishPage(page)
+
+    try {
+        val fileName = "GharSa_Receipt_${System.currentTimeMillis()}.pdf"
+        val resolver = context.contentResolver
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = resolver.insert(MediaStore.Files.getContentUri("external"), contentValues)
+        if (uri != null) {
+            val outputStream: OutputStream? = resolver.openOutputStream(uri)
+            if (outputStream != null) {
+                pdfDocument.writeTo(outputStream)
+                outputStream.close()
+            }
+        }
+        pdfDocument.close()
+    } catch (e: Exception) {
+        e.printStackTrace()
     }
 }

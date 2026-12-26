@@ -6,26 +6,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.gharsa.core.database.network.RetrofitClient
-import com.example.gharsa.core.database.network.LoginRequest
-import com.example.gharsa.core.database.network.SignUpRequest
-import com.example.gharsa.core.database.network.AddTenantRequest
-import com.example.gharsa.core.database.network.TenantStatusRequest
-import com.example.gharsa.core.database.network.CreateRoomRequest
-import com.example.gharsa.core.model.UserResponse as ModelUserResponse
-import com.example.gharsa.core.model.Tenant
-import com.example.gharsa.core.model.Room
-import com.example.gharsa.core.model.RoomResident
+import com.example.gharsa.core.database.DatabaseHelper
+import com.example.gharsa.model.Notice
+import com.example.gharsa.model.Room
+import com.example.gharsa.model.Tenant
+import com.example.gharsa.model.Ticket
+import com.example.gharsa.model.UserResponse as ModelUserResponse
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class ManagerViewModel(application: Application) : AndroidViewModel(application) {
-    private val api = RetrofitClient.apiService
+    private val dbHelper = DatabaseHelper(application)
 
     var currentUser by mutableStateOf<ModelUserResponse?>(null)
         private set
 
-    var emailInput by mutableStateOf("manager.rajesh@gharsa.in")
-    var passwordInput by mutableStateOf("admin123")
+    var emailInput by mutableStateOf("")
+    var passwordInput by mutableStateOf("")
 
     var isSignUpMode by mutableStateOf(false)
     var signUpName by mutableStateOf("")
@@ -39,21 +38,26 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     var rooms by mutableStateOf<List<Room>>(emptyList())
         private set
 
+    var notices by mutableStateOf<List<Notice>>(emptyList())
+        private set
+
+    var tickets by mutableStateOf<List<Ticket>>(emptyList())
+        private set
+
     var errorMessage by mutableStateOf<String?>(null)
     var toastMessage by mutableStateOf<String?>(null)
 
     init {
-        login(emailInput, passwordInput)
+        // Ready for login
     }
 
     fun login(email: String, pass: String) {
         viewModelScope.launch {
             try {
-                val response = api.login(LoginRequest(email.trim(), pass))
-                if (response.isSuccessful && response.body() != null) {
-                    val user = response.body()!!
+                val user = dbHelper.loginUser(email, pass)
+                if (user != null) {
                     if (user.role == "MANAGER") {
-                        currentUser = ModelUserResponse(user.email, user.name, user.role, user.roomNumber, user.mobile)
+                        currentUser = user
                         errorMessage = null
                         loadData()
                         toastMessage = "Welcome, ${user.name}!"
@@ -64,7 +68,7 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
                     errorMessage = "Invalid email or password."
                 }
             } catch (e: Exception) {
-                errorMessage = "Network error: ${e.localizedMessage}"
+                errorMessage = "Error: ${e.localizedMessage}"
             }
         }
     }
@@ -76,8 +80,8 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             try {
-                val response = api.signUp(SignUpRequest(signUpName, signUpEmail.trim().lowercase(), signUpPassword, "MANAGER", "Office", signUpMobile.trim()))
-                if (response.isSuccessful && response.body() != null) {
+                val success = dbHelper.signUpUser(signUpName, signUpEmail.trim().lowercase(), signUpPassword, "MANAGER", "Office", signUpMobile.trim())
+                if (success) {
                     toastMessage = "Manager account created successfully! Please log in."
                     isSignUpMode = false
                     emailInput = signUpEmail.trim().lowercase()
@@ -87,15 +91,15 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
                     errorMessage = "Registration failed. Email might already exist."
                 }
             } catch (e: Exception) {
-                errorMessage = "Network error: ${e.localizedMessage}"
+                errorMessage = "Error: ${e.localizedMessage}"
             }
         }
     }
 
     fun logout() {
         currentUser = null
-        emailInput = "manager.rajesh@gharsa.in"
-        passwordInput = "admin123"
+        emailInput = ""
+        passwordInput = ""
         isSignUpMode = false
         toastMessage = "Logged out successfully."
     }
@@ -103,44 +107,24 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     fun loadData() {
         viewModelScope.launch {
             try {
-                val tenantRes = api.getTenants()
-                if (tenantRes.isSuccessful && tenantRes.body() != null) {
-                    tenants = tenantRes.body()!!.map { dto ->
-                        Tenant(
-                            email = dto.email,
-                            name = dto.name,
-                            mobile = dto.mobile ?: "",
-                            roomNumber = dto.roomNumber,
-                            bedNumber = dto.bedNumber ?: "Bed A",
-                            address = dto.address ?: "",
-                            emergencyContact = dto.emergencyContact ?: "",
-                            joiningDate = dto.joiningDate ?: "",
-                            status = dto.status ?: "ACTIVE",
-                            monthlyRent = dto.monthlyRent ?: "6000",
-                            rentStatus = dto.rentStatus ?: "PENDING"
-                        )
-                    }
-                }
-
-                val roomRes = api.getRooms()
-                if (roomRes.isSuccessful && roomRes.body() != null) {
-                    rooms = roomRes.body()!!.map { rDto ->
-                        Room(
-                            id = rDto.id,
-                            roomNumber = rDto.roomNumber,
-                            floor = rDto.floor,
-                            capacity = rDto.capacity,
-                            occupiedCount = rDto.occupiedCount,
-                            rentPerBed = rDto.rentPerBed,
-                            acType = rDto.acType,
-                            residents = rDto.residents?.map { res ->
-                                RoomResident(res.email, res.name, res.roomNumber, res.bedNumber ?: "Bed A", res.mobile ?: "")
-                            } ?: emptyList()
-                        )
-                    }
-                }
+                tenants = dbHelper.getAllTenants()
+                rooms = dbHelper.getAllRooms()
+                notices = dbHelper.getAllNotices()
+                tickets = dbHelper.getAllTickets()
             } catch (e: Exception) {
                 errorMessage = "Error loading data: ${e.localizedMessage}"
+            }
+        }
+    }
+
+    fun updateTicketStatus(ticketId: Long, newStatus: String) {
+        viewModelScope.launch {
+            val success = dbHelper.updateTicketStatus(ticketId, newStatus)
+            if (success) {
+                tickets = dbHelper.getAllTickets()
+                toastMessage = "Ticket status updated to $newStatus"
+            } else {
+                toastMessage = "Failed to update ticket status."
             }
         }
     }
@@ -156,18 +140,37 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         bed: String,
         rent: String
     ): Boolean {
+        val trimmedRoom = room.trim()
+        val trimmedBed = bed.trim()
+        if (dbHelper.isBedOccupied(trimmedRoom, trimmedBed, null)) {
+            val occupantName = tenants.firstOrNull {
+                it.status == "ACTIVE" &&
+                    it.roomNumber.trim().equals(trimmedRoom, ignoreCase = true) &&
+                    it.bedNumber.trim().equals(trimmedBed, ignoreCase = true)
+            }?.name
+            val msg = if (occupantName != null) {
+                "Warning: Room $trimmedRoom ($trimmedBed) is already allocated to $occupantName!"
+            } else {
+                "Warning: Room $trimmedRoom ($trimmedBed) is already allocated to another active tenant!"
+            }
+            errorMessage = msg
+            toastMessage = msg
+            return false
+        }
+        errorMessage = null
         viewModelScope.launch {
             try {
-                val cleanEmail = if (email.isBlank()) "$phone@gharsa.user" else email.trim().lowercase()
-                val response = api.addTenant(AddTenantRequest(name, phone, cleanEmail, address, emergency, joinDate, room, bed, rent))
-                if (response.isSuccessful) {
+                val success = dbHelper.addTenant(name, phone, email, address, emergency, joinDate, trimmedRoom, trimmedBed, rent)
+                if (success) {
                     loadData()
                     toastMessage = "Tenant added successfully!"
                 } else {
                     errorMessage = "Failed to add tenant."
+                    toastMessage = errorMessage
                 }
             } catch (e: Exception) {
-                errorMessage = "Network error: ${e.localizedMessage}"
+                errorMessage = "Error: ${e.localizedMessage}"
+                toastMessage = errorMessage
             }
         }
         return true
@@ -176,34 +179,118 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     fun updateTenantStatus(email: String, status: String) {
         viewModelScope.launch {
             try {
-                val response = api.setTenantStatus(TenantStatusRequest(email, status))
-                if (response.isSuccessful) {
+                val success = dbHelper.setTenantStatus(email, status)
+                if (success) {
                     loadData()
                     toastMessage = "Tenant status updated to $status"
                 } else {
                     errorMessage = "Failed to update status."
                 }
             } catch (e: Exception) {
-                errorMessage = "Network error: ${e.localizedMessage}"
+                errorMessage = "Error: ${e.localizedMessage}"
             }
         }
     }
 
     fun addRoom(roomNumber: String, floor: String, capacity: Int, rentPerBed: String, acType: String): Boolean {
+        val cleanRoom = roomNumber.trim()
+        val cleanFloor = floor.trim()
+        val cleanRent = rentPerBed.trim()
+        val rentValue = cleanRent.toDoubleOrNull()
+
+        if (cleanRoom.isBlank()) {
+            val msg = "Room number cannot be empty."
+            errorMessage = msg
+            toastMessage = msg
+            return false
+        }
+        if (capacity !in 1..10) {
+            val msg = "Capacity must be between 1 and 10."
+            errorMessage = msg
+            toastMessage = msg
+            return false
+        }
+        if (rentValue == null || rentValue <= 0) {
+            val msg = "Rent per bed must be greater than 0."
+            errorMessage = msg
+            toastMessage = msg
+            return false
+        }
+
+        errorMessage = null
         viewModelScope.launch {
             try {
-                val response = api.createRoom(CreateRoomRequest(roomNumber, floor, capacity, rentPerBed, acType))
-                if (response.isSuccessful) {
+                val success = dbHelper.createRoom(
+                    cleanRoom,
+                    if (cleanFloor.isBlank()) "1st Floor" else cleanFloor,
+                    capacity,
+                    cleanRent,
+                    acType
+                )
+                if (success) {
                     loadData()
-                    toastMessage = "Room $roomNumber created successfully!"
+                    toastMessage = "Room $cleanRoom created successfully!"
+                    errorMessage = null
                 } else {
-                    errorMessage = "Failed to create room (Room number might already exist)."
+                    val msg = "Room $cleanRoom already exists"
+                    errorMessage = msg
+                    toastMessage = msg
                 }
+            } catch (e: android.database.sqlite.SQLiteConstraintException) {
+                val msg = "Room $cleanRoom already exists"
+                errorMessage = msg
+                toastMessage = msg
             } catch (e: Exception) {
-                errorMessage = "Network error: ${e.localizedMessage}"
+                val msg = "Error: ${e.localizedMessage}"
+                errorMessage = msg
+                toastMessage = msg
             }
         }
         return true
+    }
+
+    fun createNotice(title: String, message: String, priority: String): Boolean {
+        if (title.isBlank() || message.isBlank()) {
+            errorMessage = "Please enter both notice title and message."
+            return false
+        }
+        val author = currentUser?.name ?: "Manager"
+        val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+        errorMessage = null
+        viewModelScope.launch {
+            try {
+                val success = dbHelper.createNotice(title, message, priority, author, dateStr)
+                if (success) {
+                    loadData()
+                    toastMessage = "Notice posted to Notice Board!"
+                } else {
+                    errorMessage = "Failed to post notice."
+                    toastMessage = errorMessage
+                }
+            } catch (e: Exception) {
+                errorMessage = "Error: ${e.localizedMessage}"
+                toastMessage = errorMessage
+            }
+        }
+        return true
+    }
+
+    fun deleteNotice(noticeId: Long) {
+        viewModelScope.launch {
+            try {
+                val success = dbHelper.deleteNotice(noticeId)
+                if (success) {
+                    loadData()
+                    toastMessage = "Notice deleted."
+                } else {
+                    errorMessage = "Failed to delete notice."
+                    toastMessage = errorMessage
+                }
+            } catch (e: Exception) {
+                errorMessage = "Error: ${e.localizedMessage}"
+                toastMessage = errorMessage
+            }
+        }
     }
 
     fun clearToast() {
