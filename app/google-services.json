@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "28624672392",
+    "project_id": "gharsa-fe3d1",
+    "storage_bucket": "gharsa-fe3d1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:28624672392:android:a3fa26458200b485dfb13d",
+        "android_client_info": {
+          "package_name": "com.example.gharsa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBLS9Da54FWcNZsZngFvYn9QNXnRgcPzX0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:28624672392:android:4e83b6d8435fb1cbdfb13d",
+        "android_client_info": {
+          "package_name": "com.example.gharsa.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBLS9Da54FWcNZsZngFvYn9QNXnRgcPzX0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

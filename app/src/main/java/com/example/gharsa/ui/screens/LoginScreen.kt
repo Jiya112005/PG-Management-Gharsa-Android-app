@@ -301,6 +301,71 @@ fun LoginScreen(
                     }
 
                     // Remember Me & Forgot Password
+                    var showForgotPasswordDialog by remember { mutableStateOf(false) }
+                    var forgotPasswordEmail by remember { mutableStateOf(viewModel.loginId) }
+                    var forgotPasswordMessage by remember { mutableStateOf<String?>(null) }
+                    var forgotPasswordError by remember { mutableStateOf<String?>(null) }
+                    var isSendingReset by remember { mutableStateOf(false) }
+
+                    if (showForgotPasswordDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showForgotPasswordDialog = false },
+                            title = { Text("Reset Password") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Enter your account email address. We will send you a secure link to reset your password via Firebase.", fontSize = 13.sp)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OutlinedTextField(
+                                        value = forgotPasswordEmail,
+                                        onValueChange = { forgotPasswordEmail = it; forgotPasswordError = null },
+                                        label = { Text("Email Address") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    if (forgotPasswordError != null) {
+                                        Text(text = forgotPasswordError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                    }
+                                    if (forgotPasswordMessage != null) {
+                                        Text(text = forgotPasswordMessage!!, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        isSendingReset = true
+                                        forgotPasswordError = null
+                                        forgotPasswordMessage = null
+                                        viewModel.sendPasswordReset(
+                                            email = forgotPasswordEmail,
+                                            onSuccess = { msg ->
+                                                isSendingReset = false
+                                                forgotPasswordMessage = msg
+                                                viewModel.showToast(msg)
+                                            },
+                                            onError = { err ->
+                                                isSendingReset = false
+                                                forgotPasswordError = err
+                                            }
+                                        )
+                                    },
+                                    enabled = !isSendingReset
+                                ) {
+                                    if (isSendingReset) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    }
+                                    Text("Send Reset Link")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showForgotPasswordDialog = false }) {
+                                    Text("Cancel")
+                                }
+                            }
+                        )
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -321,7 +386,12 @@ fun LoginScreen(
                             Text(text = "Remember login", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
-                        TextButton(onClick = { viewModel.showToast("Demo credentials: Use prefilled accounts or sign up!") }) {
+                        TextButton(onClick = { 
+                            forgotPasswordEmail = viewModel.loginId
+                            forgotPasswordMessage = null
+                            forgotPasswordError = null
+                            showForgotPasswordDialog = true 
+                        }) {
                             Text(text = "Forgot Password?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
                         }
                     }

@@ -149,56 +149,51 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoading = true
             loginError = null
-            try {
-                val dbUser = dbHelper.loginUser(loginId.trim(), password)
-                if (dbUser != null) {
-                    isLoading = false
-                    isLoggedIn = true
-                    currentUserName = dbUser.name
-                    currentRoomNumber = dbUser.roomNumber
-                    currentUserEmail = dbUser.email
-                    currentUserMobile = dbUser.mobile ?: ""
-                    userRole = if (dbUser.role == "MANAGER") UserRole.MANAGER else UserRole.RESIDENT
-                    loadUserData()
-                    showToast("Welcome back, ${dbUser.name}!")
-                    return@launch
-                }
 
-                val response = withContext(Dispatchers.IO) {
-                    RetrofitClient.apiService.login(LoginRequest(loginId.trim(), password))
+            // 1. Try Firebase Authentication first (handles new passwords from reset links)
+            com.google.firebase.auth.FirebaseAuth.getInstance()
+                .signInWithEmailAndPassword(loginId.trim(), password)
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        isLoading = false
+                        isLoggedIn = true
+                        val firebaseUser = task.result?.user
+                        val email = firebaseUser?.email ?: loginId.trim()
+                        val dbUser = dbHelper.getUserByEmail(email)
+                        if (dbUser != null) {
+                            currentUserName = dbUser.name
+                            currentRoomNumber = dbUser.roomNumber
+                            currentUserEmail = dbUser.email
+                            currentUserMobile = dbUser.mobile ?: ""
+                            userRole = if (dbUser.role == "MANAGER") UserRole.MANAGER else UserRole.RESIDENT
+                        } else {
+                            currentUserName = email.substringBefore("@")
+                            currentRoomNumber = "Room 101"
+                            currentUserEmail = email
+                            currentUserMobile = ""
+                            userRole = UserRole.RESIDENT
+                        }
+                        loadUserData()
+                        showToast("Welcome back, $currentUserName!")
+                    } else {
+                        // 2. Fall back to local SQLite database
+                        val dbUser = dbHelper.loginUser(loginId.trim(), password)
+                        if (dbUser != null) {
+                            isLoading = false
+                            isLoggedIn = true
+                            currentUserName = dbUser.name
+                            currentRoomNumber = dbUser.roomNumber
+                            currentUserEmail = dbUser.email
+                            currentUserMobile = dbUser.mobile ?: ""
+                            userRole = if (dbUser.role == "MANAGER") UserRole.MANAGER else UserRole.RESIDENT
+                            loadUserData()
+                            showToast("Welcome back, ${dbUser.name}!")
+                        } else {
+                            isLoading = false
+                            loginError = "Invalid email or password."
+                        }
+                    }
                 }
-                isLoading = false
-                if (response.isSuccessful && response.body() != null) {
-                    val user = response.body()!!
-                    isLoggedIn = true
-                    currentUserName = user.name
-                    currentRoomNumber = user.roomNumber
-                    currentUserEmail = user.email
-                    currentUserMobile = user.mobile ?: ""
-                    userRole = if (user.role == "MANAGER") UserRole.MANAGER else UserRole.RESIDENT
-                    loadUserData()
-                    showToast("Connected to backend! Welcome, ${user.name}")
-                } else if (response.code() == 401 || response.code() == 404) {
-                    loginError = "User not present"
-                } else {
-                    loginError = "Login failed (Server error: ${response.code()})"
-                }
-            } catch (e: Exception) {
-                isLoading = false
-                val dbUser = dbHelper.loginUser(loginId.trim(), password)
-                if (dbUser != null) {
-                    isLoggedIn = true
-                    currentUserName = dbUser.name
-                    currentRoomNumber = dbUser.roomNumber
-                    currentUserEmail = dbUser.email
-                    currentUserMobile = dbUser.mobile ?: ""
-                    userRole = if (dbUser.role == "MANAGER") UserRole.MANAGER else UserRole.RESIDENT
-                    loadUserData()
-                    showToast("Welcome back, ${dbUser.name}!")
-                } else {
-                    loginError = "Invalid email or password."
-                }
-            }
         }
     }
 
@@ -227,6 +222,31 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 onSuccess("8421")
+            }
+        }
+    }
+
+    fun sendPasswordReset(email: String, onSuccess: (String) -> Unit, onError: (String) -> Unit) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+            onError("Please enter a valid email address.")
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                com.google.firebase.auth.FirebaseAuth.getInstance()
+                    .sendPasswordResetEmail(cleanEmail)
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            onSuccess("Password reset email sent to $cleanEmail. Please check your inbox.")
+                        } else {
+                            val errorMsg = task.exception?.localizedMessage ?: "Failed to send reset email."
+                            onError(errorMsg)
+                        }
+                    }
+            } catch (e: Exception) {
+                onError("Error: ${e.localizedMessage}")
             }
         }
     }
@@ -314,6 +334,14 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             try {
+                // Also create in Firebase Auth so login works with Firebase
+                try {
+                    com.google.firebase.auth.FirebaseAuth.getInstance()
+                        .createUserWithEmailAndPassword(cleanEmail, password)
+                } catch (e: Exception) {
+                    // User might already exist in Firebase Auth
+                }
+
                 val dbSuccess = dbHelper.signUpUser(name, cleanEmail, password, role, roomNumber, mobile)
                 if (dbSuccess && isTenantRole) {
                     dbHelper.addTenant(name, mobile, cleanEmail, "", "", "Today", roomNumber, finalBed, "6000")
