@@ -18,6 +18,7 @@ class ManagerMainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    com.example.gharsa.manager.ui.components.RequestNotificationPermissionEffect(androidx.compose.ui.platform.LocalContext.current)
                     ManagerDashboardScreen()
                 }
             }

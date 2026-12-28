@@ -1,0 +1,10 @@
+[
+    {
+        "merged": "com.example.gharsa.manager-debug-68:/xml_data_extraction_rules.xml.flat",
+        "source": "com.example.gharsa.manager-main-70:/xml/data_extraction_rules.xml"
+    },
+    {
+        "merged": "com.example.gharsa.manager-debug-68:/xml_backup_rules.xml.flat",
+        "source": "com.example.gharsa.manager-main-70:/xml/backup_rules.xml"
+    }
+]

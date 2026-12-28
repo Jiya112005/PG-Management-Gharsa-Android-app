@@ -181,22 +181,28 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel = viewModel()) {
                 }
             }
         }
-    } else {
-        // Dashboard Main View
-        var selectedTab by remember { mutableStateOf(0) }
-        var showAddTenantDialog by remember { mutableStateOf(false) }
-        var showAddRoomDialog by remember { mutableStateOf(false) }
-        var showAddNoticeDialog by remember { mutableStateOf(false) }
+        return
+    }
 
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text("GharSa Manager", fontWeight = FontWeight.Bold)
-                            Text("Welcome, ${user.name}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
+    // Dashboard Main View
+    var selectedTab by remember { mutableStateOf(0) }
+    var showAddTenantDialog by remember { mutableStateOf(false) }
+    var showAddRoomDialog by remember { mutableStateOf(false) }
+    var selectedRoomForEdit by remember { mutableStateOf<Room?>(null) }
+    var showAddNoticeDialog by remember { mutableStateOf(false) }
+    var showGenerateRentDialog by remember { mutableStateOf(false) }
+    var showRecordCashDialog by remember { mutableStateOf(false) }
+    var showUpiSettingsDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("GharSa Manager", fontWeight = FontWeight.Bold)
+                        Text("Welcome, ${user.name}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
                     actions = {
                         IconButton(onClick = { viewModel.logout() }) {
                             Icon(Icons.Default.ExitToApp, contentDescription = "Logout")
@@ -209,33 +215,39 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel = viewModel()) {
                 NavigationBar {
                     NavigationBarItem(
                         icon = { Icon(Icons.Default.Dashboard, contentDescription = null) },
-                        label = { Text("Overview") },
+                        label = { Text("Overview", fontSize = 10.sp, maxLines = 1) },
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 }
                     )
                     NavigationBarItem(
                         icon = { Icon(Icons.Default.People, contentDescription = null) },
-                        label = { Text("Tenants") },
+                        label = { Text("Tenants", fontSize = 10.sp, maxLines = 1) },
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 }
                     )
                     NavigationBarItem(
                         icon = { Icon(Icons.Default.MeetingRoom, contentDescription = null) },
-                        label = { Text("Rooms") },
+                        label = { Text("Rooms", fontSize = 10.sp, maxLines = 1) },
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 }
                     )
                     NavigationBarItem(
                         icon = { Icon(Icons.Default.Campaign, contentDescription = null) },
-                        label = { Text("Notices") },
+                        label = { Text("Notices", fontSize = 10.sp, maxLines = 1) },
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 }
                     )
                     NavigationBarItem(
                         icon = { Icon(Icons.Default.Build, contentDescription = null) },
-                        label = { Text("Tickets") },
+                        label = { Text("Tickets", fontSize = 10.sp, maxLines = 1) },
                         selected = selectedTab == 4,
                         onClick = { selectedTab = 4 }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null) },
+                        label = { Text("Rent", fontSize = 10.sp, maxLines = 1) },
+                        selected = selectedTab == 5,
+                        onClick = { selectedTab = 5 }
                     )
                 }
             },
@@ -268,9 +280,24 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel = viewModel()) {
                 when (selectedTab) {
                     0 -> OverviewTab(viewModel.tenants, viewModel.rooms)
                     1 -> TenantsTab(viewModel.tenants) { email, status -> viewModel.updateTenantStatus(email, status) }
-                    2 -> RoomsTab(viewModel.rooms)
+                    2 -> RoomsTab(
+                        rooms = viewModel.rooms,
+                        onEditRoom = { selectedRoomForEdit = it },
+                        onDeleteRoom = { roomNumber -> viewModel.deleteRoomSafely(roomNumber) }
+                    )
                     3 -> NoticesTab(viewModel.notices) { noticeId -> viewModel.deleteNotice(noticeId) }
                     4 -> TicketsTab(viewModel.tickets) { ticketId, status -> viewModel.updateTicketStatus(ticketId, status) }
+                    5 -> PaymentsAndRentTab(
+                        property = viewModel.property,
+                        rents = viewModel.rents,
+                        payments = viewModel.payments,
+                        onGenerateRentClick = { showGenerateRentDialog = true },
+                        onRecordCashClick = { showRecordCashDialog = true },
+                        onUpiSettingsClick = { showUpiSettingsDialog = true },
+                        onVerifyPayment = { paymentId, invoiceId, isApproved, remarks ->
+                            viewModel.verifyPayment(paymentId, invoiceId, isApproved, remarks)
+                        }
+                    )
                 }
             }
         }
@@ -329,8 +356,63 @@ fun ManagerDashboardScreen(viewModel: ManagerViewModel = viewModel()) {
                 }
             )
         }
+
+        // Generate Rent Dialog
+        if (showGenerateRentDialog) {
+            GenerateRentDialog(
+                onDismiss = { showGenerateRentDialog = false },
+                onSubmit = { month, dueDate ->
+                    viewModel.generateMonthlyRent(month, dueDate)
+                    showGenerateRentDialog = false
+                }
+            )
+        }
+
+        // Record Cash Payment Dialog
+        if (showRecordCashDialog) {
+            RecordCashPaymentDialog(
+                tenants = viewModel.tenants,
+                onDismiss = { showRecordCashDialog = false },
+                onSubmit = { email, amount, month, remarks ->
+                    viewModel.recordManualPayment(email, amount, month, remarks)
+                    showRecordCashDialog = false
+                }
+            )
+        }
+
+        // UPI Settings Dialog
+        if (showUpiSettingsDialog) {
+            UpiSettingsDialog(
+                currentUpiId = viewModel.property.upiId,
+                currentPayeeName = viewModel.property.payeeName,
+                currentPhone = viewModel.property.contactPhone,
+                onDismiss = { showUpiSettingsDialog = false },
+                onSubmit = { upiId, payee, phone ->
+                    viewModel.updatePropertyUpi(upiId, payee, phone)
+                    showUpiSettingsDialog = false
+                }
+            )
+        }
+
+        // Edit Room Dialog
+        if (selectedRoomForEdit != null) {
+            EditRoomDialog(
+                room = selectedRoomForEdit!!,
+                errorMessage = viewModel.errorMessage,
+                onClearError = { viewModel.clearError() },
+                onDismiss = {
+                    viewModel.clearError()
+                    selectedRoomForEdit = null
+                },
+                onSubmit = { roomNumber, floor, capacity, rent, ac ->
+                    val updated = viewModel.editRoom(selectedRoomForEdit!!.roomNumber, roomNumber, floor, capacity, rent, ac)
+                    if (updated && viewModel.errorMessage == null) {
+                        selectedRoomForEdit = null
+                    }
+                }
+            )
+        }
     }
-}
 
 @Composable
 fun OverviewTab(tenants: List<Tenant>, rooms: List<Room>) {
@@ -415,13 +497,13 @@ fun TenantsTab(tenants: List<Tenant>, onStatusChange: (String, String) -> Unit) 
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { onStatusChange(tenant.email, if (tenant.status == "ACTIVE") "INACTIVE" else "ACTIVE") },
+                            onClick = { onStatusChange(tenant.email, if (tenant.status == "ACTIVE") "DEACTIVATED" else "ACTIVE") },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (tenant.status == "ACTIVE") MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                             )
                         ) {
                             Text(
-                                text = if (tenant.status == "ACTIVE") "Deactivate" else "Activate",
+                                text = if (tenant.status == "ACTIVE") "Deactivate Tenant" else "Activate Tenant",
                                 color = if (tenant.status == "ACTIVE") MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
@@ -433,7 +515,11 @@ fun TenantsTab(tenants: List<Tenant>, onStatusChange: (String, String) -> Unit) 
 }
 
 @Composable
-fun RoomsTab(rooms: List<Room>) {
+fun RoomsTab(
+    rooms: List<Room>,
+    onEditRoom: (Room) -> Unit,
+    onDeleteRoom: (String) -> Unit
+) {
     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Rooms Directory (${rooms.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -441,13 +527,27 @@ fun RoomsTab(rooms: List<Room>) {
         items(rooms) { room ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Room ${room.roomNumber} (${room.floor})", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Badge { Text(room.acType) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Room ${room.roomNumber} (${room.floor})", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Capacity: ${room.capacity} | Active: ${room.occupiedCount} | ₹${room.rentPerBed}/bed", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Text(room.acType, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            IconButton(onClick = { onEditRoom(room) }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit Room", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { onDeleteRoom(room.roomNumber) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete Room", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("Capacity: ${room.capacity} | Occupied/Active: ${room.occupiedCount}", fontSize = 13.sp)
-                    Text("Rent per Bed: ₹${room.rentPerBed}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("Bed Occupancy Map:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -833,7 +933,7 @@ fun AddRoomDialog(
 }
 
 @Composable
-fun NoticesTab(notices: List<Notice>, onDelete: (Long) -> Unit) {
+fun NoticesTab(notices: List<Notice>, onDelete: (String) -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -905,7 +1005,7 @@ fun NoticesTab(notices: List<Notice>, onDelete: (Long) -> Unit) {
                                         fontSize = 10.sp
                                     )
                                 }
-                                IconButton(onClick = { onDelete(notice.id) }) {
+                                IconButton(onClick = { onDelete(if (notice.noticeId.isNotBlank()) notice.noticeId else notice.id.toString()) }) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
                                         contentDescription = "Delete Notice",
@@ -1011,7 +1111,7 @@ fun AddNoticeDialog(
 }
 
 @Composable
-fun TicketsTab(tickets: List<Ticket>, onStatusChange: (Long, String) -> Unit) {
+fun TicketsTab(tickets: List<Ticket>, onStatusChange: (String, String) -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1031,6 +1131,7 @@ fun TicketsTab(tickets: List<Ticket>, onStatusChange: (Long, String) -> Unit) {
             }
         } else {
             items(tickets) { ticket ->
+                val ticketKey = if (ticket.ticketId.isNotBlank()) ticket.ticketId else ticket.id.toString()
                 val isResolved = ticket.status.equals("RESOLVED", ignoreCase = true)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -1073,12 +1174,12 @@ fun TicketsTab(tickets: List<Ticket>, onStatusChange: (Long, String) -> Unit) {
                             Text(text = ticket.date, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (ticket.status != "IN_PROGRESS") {
-                                    Button(onClick = { onStatusChange(ticket.id, "IN_PROGRESS") }, modifier = Modifier.height(32.dp)) {
+                                    Button(onClick = { onStatusChange(ticketKey, "IN_PROGRESS") }, modifier = Modifier.height(32.dp)) {
                                         Text("In Progress", fontSize = 11.sp)
                                     }
                                 }
                                 if (ticket.status != "RESOLVED") {
-                                    Button(onClick = { onStatusChange(ticket.id, "RESOLVED") }, modifier = Modifier.height(32.dp)) {
+                                    Button(onClick = { onStatusChange(ticketKey, "RESOLVED") }, modifier = Modifier.height(32.dp)) {
                                         Text("Resolve", fontSize = 11.sp)
                                     }
                                 }
@@ -1089,4 +1190,403 @@ fun TicketsTab(tickets: List<Ticket>, onStatusChange: (Long, String) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+fun PaymentsAndRentTab(
+    property: com.example.gharsa.model.Property,
+    rents: List<com.example.gharsa.model.Rent>,
+    payments: List<com.example.gharsa.model.Payment>,
+    onGenerateRentClick: () -> Unit,
+    onRecordCashClick: () -> Unit,
+    onUpiSettingsClick: () -> Unit,
+    onVerifyPayment: (paymentId: String, invoiceId: String, isApproved: Boolean, remarks: String?) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("UPI Payment Config", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("UPI ID: ${property.upiId}", fontSize = 13.sp)
+                            Text("Payee: ${property.payeeName}", fontSize = 13.sp)
+                        }
+                        IconButton(onClick = onUpiSettingsClick) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit UPI Settings")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onGenerateRentClick,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Receipt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Generate Rent", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = onRecordCashClick,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.AttachMoney, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Record Cash", fontSize = 12.sp)
+                }
+            }
+        }
+
+        item {
+            Text("Submitted Payments for Verification (${payments.count { it.status == "SUBMITTED_FOR_VERIFICATION" }})", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+
+        val pendingPayments = payments.filter { it.status == "SUBMITTED_FOR_VERIFICATION" }
+        if (pendingPayments.isEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "No pending payment verifications.",
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            items(pendingPayments) { payment ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("₹${payment.amount}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                            Badge { Text(payment.status) }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Resident: ${payment.residentEmail}", fontSize = 13.sp)
+                        Text("Txn Ref: ${payment.transactionRef}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Method: ${payment.paymentMethod} • Date: ${payment.submissionDate}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!payment.proofUrl.isNullOrBlank()) {
+                            Text("Proof: Attached (${payment.proofType ?: "Receipt"})", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onVerifyPayment(payment.paymentId, payment.invoiceId, true, "Verified by Manager") },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                            ) {
+                                Text("Approve & Mark Paid")
+                            }
+                            OutlinedButton(
+                                onClick = { onVerifyPayment(payment.paymentId, payment.invoiceId, false, "Invalid Transaction Reference") },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                            ) {
+                                Text("Reject")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text("All Rent Invoices (${rents.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+
+        if (rents.isEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "No rent invoices generated yet. Tap 'Generate Rent' above to create invoices for active tenants.",
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            items(rents) { rent ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${rent.residentName.ifBlank { rent.residentEmail }} • Room ${rent.roomNumber}", fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Month: ${rent.month} • Due: ${rent.dueDate}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text("Invoice ID: ${rent.invoiceId}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline, maxLines = 1)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("₹${rent.amount}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                            val isPaid = rent.status == "PAID" || rent.status == "VERIFIED"
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isPaid) Color(0xFFE8F5E9) else Color(0xFFFFEBEE)
+                            ) {
+                                Text(
+                                    rent.status,
+                                    color = if (isPaid) Color(0xFF2E7D32) else Color(0xFFC62828),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GenerateRentDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (month: String, dueDate: String) -> Unit
+) {
+    var month by remember { mutableStateOf("May 2025") }
+    var dueDate by remember { mutableStateOf("05 May 2025") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Generate Monthly Rent") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Generate rent invoices for all ACTIVE tenants for the selected billing month.", fontSize = 13.sp)
+                OutlinedTextField(
+                    value = month,
+                    onValueChange = { month = it },
+                    label = { Text("Billing Month (e.g., May 2025)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = dueDate,
+                    onValueChange = { dueDate = it },
+                    label = { Text("Due Date (e.g., 05 May 2025)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(month, dueDate) }) {
+                Text("Generate Invoices")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun RecordCashPaymentDialog(
+    tenants: List<Tenant>,
+    onDismiss: () -> Unit,
+    onSubmit: (email: String, amount: String, month: String, remarks: String) -> Unit
+) {
+    var email by remember { mutableStateOf(tenants.firstOrNull()?.email ?: "") }
+    var amount by remember { mutableStateOf("6000") }
+    var month by remember { mutableStateOf("May 2025") }
+    var remarks by remember { mutableStateOf("Paid via cash at office") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Record Cash / Offline Payment") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Tenant Email") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    label = { Text("Amount (₹)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = month,
+                    onValueChange = { month = it },
+                    label = { Text("Month") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = remarks,
+                    onValueChange = { remarks = it },
+                    label = { Text("Manager Remarks / Audit Note") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(email, amount, month, remarks) }) {
+                Text("Record Payment")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun UpiSettingsDialog(
+    currentUpiId: String,
+    currentPayeeName: String,
+    currentPhone: String,
+    onDismiss: () -> Unit,
+    onSubmit: (upiId: String, payee: String, phone: String) -> Unit
+) {
+    var upiId by remember { mutableStateOf(currentUpiId) }
+    var payee by remember { mutableStateOf(currentPayeeName) }
+    var phone by remember { mutableStateOf(currentPhone) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update Property UPI Config") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Configure the official UPI payment gateway details displayed to residents during rent payment.", fontSize = 13.sp)
+                OutlinedTextField(
+                    value = upiId,
+                    onValueChange = { upiId = it },
+                    label = { Text("UPI ID / VPA (e.g., gharsa.pg@upi)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = payee,
+                    onValueChange = { payee = it },
+                    label = { Text("Payee Merchant Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("Property Contact Phone") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(upiId, payee, phone) }) {
+                Text("Save UPI Config")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun EditRoomDialog(
+    room: Room,
+    errorMessage: String?,
+    onClearError: () -> Unit,
+    onDismiss: () -> Unit,
+    onSubmit: (roomNumber: String, floor: String, capacity: Int, rentPerBed: String, acType: String) -> Unit
+) {
+    var roomNumber by remember { mutableStateOf(room.roomNumber) }
+    var floor by remember { mutableStateOf(room.floor) }
+    var capacityText by remember { mutableStateOf(room.capacity.toString()) }
+    var rentText by remember { mutableStateOf(room.rentPerBed) }
+    var acType by remember { mutableStateOf(room.acType) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val activeError = errorMessage ?: validationError
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Room ${room.roomNumber}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (activeError != null) {
+                    Text(text = activeError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+                OutlinedTextField(
+                    value = roomNumber,
+                    onValueChange = { roomNumber = it; validationError = null; onClearError() },
+                    label = { Text("Room Number") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = floor,
+                    onValueChange = { floor = it; validationError = null; onClearError() },
+                    label = { Text("Floor") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = capacityText,
+                    onValueChange = { capacityText = it; validationError = null; onClearError() },
+                    label = { Text("Capacity (Beds)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = rentText,
+                    onValueChange = { rentText = it; validationError = null; onClearError() },
+                    label = { Text("Rent Per Bed (₹)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("AC Type:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    FilterChip(selected = acType == "AC", onClick = { acType = "AC" }, label = { Text("AC") })
+                    FilterChip(selected = acType == "NON_AC", onClick = { acType = "NON_AC" }, label = { Text("NON_AC") })
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val cap = capacityText.toIntOrNull() ?: 2
+                onSubmit(roomNumber, floor, cap, rentText, acType)
+            }) {
+                Text("Save Changes")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }

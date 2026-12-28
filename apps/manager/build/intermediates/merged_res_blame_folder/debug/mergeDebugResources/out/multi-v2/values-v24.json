@@ -1,10 +1,10 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.gharsa.manager-mergeDebugResources-53:/values-v24/values-v24.xml",
+            "outputFile": "com.example.gharsa.manager-mergeDebugResources-66:/values-v24/values-v24.xml",
             "map": [
                 {
-                    "source": "C:\\Users\\jiyad\\.gradle\\caches\\9.6.0\\transforms\\924332bb22d05d39b3a372de92e6eb1c\\transformed\\material-1.10.0\\res\\values-v24\\values-v24.xml",
+                    "source": "C:\\Users\\jiyad\\.gradle\\caches\\9.6.0\\transforms\\f9d7cc0e86f94977284548e00ed1c9a5\\transformed\\material-1.10.0\\res\\values-v24\\values-v24.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,9,12,15",
                         "startColumns": "4,4,4,4,4,4,4,4",
@@ -23,7 +23,7 @@
                     }
                 },
                 {
-                    "source": "C:\\Users\\jiyad\\.gradle\\caches\\9.6.0\\transforms\\4dea59632391aca62e5c666226238e3b\\transformed\\appcompat-1.6.1\\res\\values-v24\\values-v24.xml",
+                    "source": "C:\\Users\\jiyad\\.gradle\\caches\\9.6.0\\transforms\\045397dfc22e95a2652c97efa8b0a9c2\\transformed\\appcompat-1.6.1\\res\\values-v24\\values-v24.xml",
                     "from": {
                         "startLines": "2,3",
                         "startColumns": "4,4",

@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services")
 }
 
 android {
@@ -38,10 +39,11 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:model"))
 
-    // Firebase BoM & Firestore
+    // Firebase BoM & Firestore & Messaging
     implementation(platform("com.google.firebase:firebase-bom:33.1.0"))
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("com.google.firebase:firebase-auth-ktx")
+    implementation("com.google.firebase:firebase-messaging-ktx")
 
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)

@@ -1,24 +1,32 @@
 package com.example.gharsa.manager
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gharsa.core.database.DatabaseHelper
-import com.example.gharsa.model.Notice
-import com.example.gharsa.model.Room
-import com.example.gharsa.model.Tenant
-import com.example.gharsa.model.Ticket
+import com.example.gharsa.core.database.FirestoreSyncManager
+import com.example.gharsa.model.*
 import com.example.gharsa.model.UserResponse as ModelUserResponse
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 class ManagerViewModel(application: Application) : AndroidViewModel(application) {
+    private val firestore = FirebaseFirestore.getInstance()
     private val dbHelper = DatabaseHelper(application)
+    private val firestoreSync = FirestoreSyncManager(application)
+    private val prefs = application.getSharedPreferences("gharsa_manager_prefs", Context.MODE_PRIVATE)
 
     var currentUser by mutableStateOf<ModelUserResponse?>(null)
         private set
@@ -32,6 +40,9 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     var signUpMobile by mutableStateOf("")
     var signUpPassword by mutableStateOf("")
 
+    var property by mutableStateOf(Property())
+        private set
+
     var tenants by mutableStateOf<List<Tenant>>(emptyList())
         private set
 
@@ -44,26 +55,137 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     var tickets by mutableStateOf<List<Ticket>>(emptyList())
         private set
 
+    var rents by mutableStateOf<List<Rent>>(emptyList())
+        private set
+
+    var payments by mutableStateOf<List<Payment>>(emptyList())
+        private set
+
     var errorMessage by mutableStateOf<String?>(null)
     var toastMessage by mutableStateOf<String?>(null)
 
     init {
-        // Ready for login
+        restoreSession()
+        firestoreSync.listenToProperty { if (it.name.isNotBlank()) property = it }
+        firestoreSync.listenToAllTickets { cloud ->
+            if (cloud.isNotEmpty()) tickets = cloud else tickets = dbHelper.getTickets(null)
+        }
+        firestoreSync.listenToTenants { cloudTenants ->
+            if (cloudTenants.isNotEmpty()) {
+                tenants = cloudTenants
+                cloudTenants.forEach { dbHelper.saveTenant(it) }
+            } else {
+                tenants = dbHelper.getAllTenants()
+            }
+            rooms = dbHelper.getAllRooms()
+        }
+        firestoreSync.listenToRooms { cloudRooms ->
+            if (cloudRooms.isNotEmpty()) {
+                rooms = cloudRooms
+                cloudRooms.forEach { dbHelper.saveRoom(it) }
+            } else {
+                rooms = dbHelper.getAllRooms()
+            }
+        }
+        firestoreSync.listenToNotices { cloud ->
+            if (cloud.isNotEmpty()) notices = cloud else notices = dbHelper.getAllNotices()
+        }
+        firestoreSync.listenToAllRents { cloud ->
+            if (cloud.isNotEmpty()) rents = cloud else rents = dbHelper.getRents(null)
+        }
+        firestoreSync.listenToPayments { cloud ->
+            if (cloud.isNotEmpty()) payments = cloud else payments = dbHelper.getAllPayments()
+        }
+    }
+
+    private fun restoreSession() {
+        val savedEmail = prefs.getString("logged_in_email", null) ?: return
+        viewModelScope.launch {
+            val dbUser = dbHelper.getUserByEmail(savedEmail)
+            if (dbUser != null && dbUser.role == "MANAGER" && dbUser.status != "DEACTIVATED") {
+                currentUser = dbUser
+                loadData()
+            } else {
+                prefs.edit().clear().apply()
+            }
+        }
+    }
+
+    fun loadData() {
+        viewModelScope.launch {
+            property = dbHelper.getProperty()
+            tenants = dbHelper.getAllTenants()
+            rooms = dbHelper.getAllRooms()
+            tickets = dbHelper.getTickets(null)
+            rents = dbHelper.getRents(null)
+            notices = dbHelper.getAllNotices()
+            payments = dbHelper.getAllPayments()
+
+            if (currentUser != null) {
+                firestoreSync.listenToUserNotifications(currentUser!!.email) { item ->
+                    toastMessage = "🔔 ${item.title}: ${item.body}"
+                }
+            }
+        }
     }
 
     fun login(email: String, pass: String) {
+        val cleanEmail = email.trim().lowercase()
         viewModelScope.launch {
             try {
-                val user = dbHelper.loginUser(email, pass)
-                if (user != null) {
-                    if (user.role == "MANAGER") {
-                        currentUser = user
-                        errorMessage = null
-                        loadData()
-                        toastMessage = "Welcome, ${user.name}!"
-                    } else {
-                        errorMessage = "Access Denied: Manager role required."
+                val userDoc = withContext(Dispatchers.IO) {
+                    firestore.collection("users").document(cleanEmail).get().awaitResult()
+                }
+                if (userDoc.exists()) {
+                    val role = userDoc.getString("role") ?: "MANAGER"
+                    val status = userDoc.getString("status") ?: "ACTIVE"
+
+                    if (role == "RESIDENT") {
+                        errorMessage = "Access Denied: Resident accounts must use the GharSa Resident App."
+                        return@launch
                     }
+
+                    if (status == "DEACTIVATED" || status == "INACTIVE") {
+                        errorMessage = "Account deactivated. Please contact administrator."
+                        return@launch
+                    }
+
+                    val storedPass = userDoc.getString("password") ?: ""
+                    val inputHash = hashPassword(pass)
+                    if (storedPass == inputHash || storedPass == pass) {
+                        currentUser = ModelUserResponse(
+                            email = cleanEmail,
+                            name = userDoc.getString("name") ?: "",
+                            role = role,
+                            propertyId = userDoc.getString("propertyId") ?: "prop_default",
+                            roomNumber = userDoc.getString("roomNumber") ?: "Office",
+                            mobile = userDoc.getString("mobile") ?: ""
+                        )
+                        errorMessage = null
+
+                        prefs.edit().putString("logged_in_email", cleanEmail).apply()
+                        loadData()
+                        toastMessage = "Welcome, ${currentUser?.name}!"
+                        return@launch
+                    }
+                }
+
+                // Fallback to local DB
+                val dbUser = dbHelper.loginUser(cleanEmail, pass)
+                if (dbUser != null) {
+                    if (dbUser.role == "RESIDENT") {
+                        errorMessage = "Access Denied: Resident accounts must use the GharSa Resident App."
+                        return@launch
+                    }
+                    if (dbUser.status == "DEACTIVATED") {
+                        errorMessage = "Account deactivated."
+                        return@launch
+                    }
+                    currentUser = dbUser
+                    errorMessage = null
+                    prefs.edit().putString("logged_in_email", cleanEmail).apply()
+                    loadData()
+                    toastMessage = "Welcome back, ${currentUser?.name}!"
                 } else {
                     errorMessage = "Invalid email or password."
                 }
@@ -78,53 +200,57 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
             errorMessage = "Please fill in all fields"
             return
         }
+        val cleanEmail = signUpEmail.trim().lowercase()
         viewModelScope.launch {
             try {
-                val success = dbHelper.signUpUser(signUpName, signUpEmail.trim().lowercase(), signUpPassword, "MANAGER", "Office", signUpMobile.trim())
-                if (success) {
-                    toastMessage = "Manager account created successfully! Please log in."
-                    isSignUpMode = false
-                    emailInput = signUpEmail.trim().lowercase()
-                    passwordInput = signUpPassword
-                    errorMessage = null
-                } else {
-                    errorMessage = "Registration failed. Email might already exist."
+                val userData = mapOf(
+                    "email" to cleanEmail,
+                    "password" to hashPassword(signUpPassword),
+                    "name" to signUpName,
+                    "role" to "MANAGER",
+                    "propertyId" to "prop_default",
+                    "roomNumber" to "Office",
+                    "mobile" to signUpMobile.trim(),
+                    "status" to "ACTIVE"
+                )
+                withContext(Dispatchers.IO) {
+                    firestore.collection("users").document(cleanEmail).set(userData).awaitResult()
                 }
+                dbHelper.signUpUser(signUpName, cleanEmail, signUpPassword, "MANAGER", "Office", signUpMobile.trim())
+                toastMessage = "Manager account created successfully! Please log in."
+                isSignUpMode = false
+                emailInput = cleanEmail
+                passwordInput = signUpPassword
+                errorMessage = null
             } catch (e: Exception) {
                 errorMessage = "Error: ${e.localizedMessage}"
             }
         }
     }
 
-    fun logout() {
-        currentUser = null
-        emailInput = ""
-        passwordInput = ""
-        isSignUpMode = false
-        toastMessage = "Logged out successfully."
-    }
-
-    fun loadData() {
+    fun updateTicketStatus(ticketId: String, newStatus: String, remarks: String? = null) {
+        val ticket = tickets.find { it.ticketId == ticketId || it.id.toString() == ticketId }
         viewModelScope.launch {
             try {
-                tenants = dbHelper.getAllTenants()
-                rooms = dbHelper.getAllRooms()
-                notices = dbHelper.getAllNotices()
-                tickets = dbHelper.getAllTickets()
+                firestoreSync.updateTicketStatus(ticketId, newStatus) { success ->
+                    if (success) {
+                        if (ticket != null) {
+                            firestoreSync.sendNotificationPayload(
+                                targetUserId = ticket.residentEmail,
+                                title = "Ticket Status Updated",
+                                body = "Your ticket '${ticket.title}' status was updated to $newStatus.",
+                                type = "TICKET",
+                                targetId = ticketId
+                            )
+                        }
+                        toastMessage = "Ticket status updated to $newStatus"
+                        loadData()
+                    } else {
+                        errorMessage = "Failed to update ticket status."
+                    }
+                }
             } catch (e: Exception) {
-                errorMessage = "Error loading data: ${e.localizedMessage}"
-            }
-        }
-    }
-
-    fun updateTicketStatus(ticketId: Long, newStatus: String) {
-        viewModelScope.launch {
-            val success = dbHelper.updateTicketStatus(ticketId, newStatus)
-            if (success) {
-                tickets = dbHelper.getAllTickets()
-                toastMessage = "Ticket status updated to $newStatus"
-            } else {
-                toastMessage = "Failed to update ticket status."
+                errorMessage = "Error: ${e.localizedMessage}"
             }
         }
     }
@@ -142,31 +268,47 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     ): Boolean {
         val trimmedRoom = room.trim()
         val trimmedBed = bed.trim()
-        if (dbHelper.isBedOccupied(trimmedRoom, trimmedBed, null)) {
-            val occupantName = tenants.firstOrNull {
-                it.status == "ACTIVE" &&
-                    it.roomNumber.trim().equals(trimmedRoom, ignoreCase = true) &&
-                    it.bedNumber.trim().equals(trimmedBed, ignoreCase = true)
-            }?.name
-            val msg = if (occupantName != null) {
-                "Warning: Room $trimmedRoom ($trimmedBed) is already allocated to $occupantName!"
-            } else {
-                "Warning: Room $trimmedRoom ($trimmedBed) is already allocated to another active tenant!"
-            }
-            errorMessage = msg
-            toastMessage = msg
-            return false
-        }
+        val cleanEmail = email.trim().lowercase()
+
         errorMessage = null
         viewModelScope.launch {
             try {
-                val success = dbHelper.addTenant(name, phone, email, address, emergency, joinDate, trimmedRoom, trimmedBed, rent)
-                if (success) {
-                    loadData()
-                    toastMessage = "Tenant added successfully!"
-                } else {
-                    errorMessage = "Failed to add tenant."
-                    toastMessage = errorMessage
+                val tenant = Tenant(
+                    email = cleanEmail,
+                    name = name,
+                    mobile = phone,
+                    propertyId = property.id,
+                    roomNumber = trimmedRoom,
+                    bedNumber = trimmedBed,
+                    address = address,
+                    emergencyContact = emergency,
+                    joiningDate = joinDate,
+                    status = "ACTIVE",
+                    monthlyRent = rent,
+                    rentStatus = "PENDING"
+                )
+                val userData = mapOf(
+                    "email" to cleanEmail,
+                    "password" to hashPassword("tenant123"),
+                    "name" to name,
+                    "role" to "RESIDENT",
+                    "propertyId" to property.id,
+                    "roomNumber" to trimmedRoom,
+                    "bedNumber" to trimmedBed,
+                    "mobile" to phone,
+                    "status" to "ACTIVE"
+                )
+                firestore.collection("users").document(cleanEmail).set(userData)
+                firestoreSync.saveTenant(tenant) { success, err ->
+                    if (success) {
+                        dbHelper.saveTenant(tenant)
+                        loadData()
+                        toastMessage = "Tenant $name added successfully! Credentials: $cleanEmail / tenant123"
+                    } else {
+                        dbHelper.saveTenant(tenant)
+                        toastMessage = "Tenant $name added (Offline mode)!"
+                        loadData()
+                    }
                 }
             } catch (e: Exception) {
                 errorMessage = "Error: ${e.localizedMessage}"
@@ -179,12 +321,17 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     fun updateTenantStatus(email: String, status: String) {
         viewModelScope.launch {
             try {
-                val success = dbHelper.setTenantStatus(email, status)
-                if (success) {
-                    loadData()
-                    toastMessage = "Tenant status updated to $status"
-                } else {
-                    errorMessage = "Failed to update status."
+                if (status.uppercase() == "DEACTIVATED") {
+                    dbHelper.softDeactivateTenant(email)
+                }
+                firestoreSync.setTenantStatus(email, status) { success ->
+                    if (success) {
+                        toastMessage = "Tenant status updated to $status!"
+                        loadData()
+                    } else {
+                        toastMessage = "Updated status locally."
+                        loadData()
+                    }
                 }
             } catch (e: Exception) {
                 errorMessage = "Error: ${e.localizedMessage}"
@@ -196,60 +343,78 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         val cleanRoom = roomNumber.trim()
         val cleanFloor = floor.trim()
         val cleanRent = rentPerBed.trim()
-        val rentValue = cleanRent.toDoubleOrNull()
 
         if (cleanRoom.isBlank()) {
-            val msg = "Room number cannot be empty."
-            errorMessage = msg
-            toastMessage = msg
+            errorMessage = "Room number cannot be empty."
             return false
         }
-        if (capacity !in 1..10) {
-            val msg = "Capacity must be between 1 and 10."
-            errorMessage = msg
-            toastMessage = msg
-            return false
-        }
-        if (rentValue == null || rentValue <= 0) {
-            val msg = "Rent per bed must be greater than 0."
-            errorMessage = msg
-            toastMessage = msg
-            return false
-        }
-
         errorMessage = null
         viewModelScope.launch {
             try {
-                val success = dbHelper.createRoom(
-                    cleanRoom,
-                    if (cleanFloor.isBlank()) "1st Floor" else cleanFloor,
-                    capacity,
-                    cleanRent,
-                    acType
+                val room = Room(
+                    propertyId = property.id,
+                    roomNumber = cleanRoom,
+                    floor = if (cleanFloor.isBlank()) "1st Floor" else cleanFloor,
+                    capacity = capacity,
+                    occupiedCount = 0,
+                    rentPerBed = cleanRent,
+                    acType = acType
                 )
-                if (success) {
+                firestoreSync.saveRoom(room) { success, _ ->
+                    dbHelper.addRoom(cleanRoom, cleanFloor, capacity, cleanRent, acType, property.id)
                     loadData()
                     toastMessage = "Room $cleanRoom created successfully!"
-                    errorMessage = null
-                } else {
-                    val msg = "Room $cleanRoom already exists"
-                    errorMessage = msg
-                    toastMessage = msg
                 }
-            } catch (e: android.database.sqlite.SQLiteConstraintException) {
-                val msg = "Room $cleanRoom already exists"
-                errorMessage = msg
-                toastMessage = msg
             } catch (e: Exception) {
-                val msg = "Error: ${e.localizedMessage}"
-                errorMessage = msg
-                toastMessage = msg
+                errorMessage = "Error: ${e.localizedMessage}"
             }
         }
         return true
     }
 
-    fun createNotice(title: String, message: String, priority: String): Boolean {
+    fun editRoom(originalRoomNumber: String, roomNumber: String, floor: String, capacity: Int, rentPerBed: String, acType: String): Boolean {
+        val cleanRoom = roomNumber.trim()
+        val cleanFloor = floor.trim()
+        val cleanRent = rentPerBed.trim()
+
+        if (cleanRoom.isBlank()) {
+            errorMessage = "Room number cannot be empty."
+            return false
+        }
+        errorMessage = null
+        viewModelScope.launch {
+            try {
+                val room = Room(
+                    propertyId = property.id,
+                    roomNumber = cleanRoom,
+                    floor = if (cleanFloor.isBlank()) "1st Floor" else cleanFloor,
+                    capacity = capacity,
+                    occupiedCount = 0,
+                    rentPerBed = cleanRent,
+                    acType = acType
+                )
+                firestoreSync.saveRoom(room) { _, _ -> }
+                dbHelper.addRoom(cleanRoom, cleanFloor, capacity, cleanRent, acType, property.id)
+                loadData()
+                toastMessage = "Room $cleanRoom updated successfully!"
+            } catch (e: Exception) {
+                errorMessage = "Error updating room: ${e.localizedMessage}"
+            }
+        }
+        return true
+    }
+
+    fun deleteRoomSafely(roomNumber: String) {
+        val (success, message) = dbHelper.deleteRoomSafely(roomNumber)
+        if (success) {
+            toastMessage = message
+            loadData()
+        } else {
+            errorMessage = message
+        }
+    }
+
+    fun createNotice(title: String, message: String, priority: String, targetPropertyId: String = "ALL"): Boolean {
         if (title.isBlank() || message.isBlank()) {
             errorMessage = "Please enter both notice title and message."
             return false
@@ -259,38 +424,173 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         errorMessage = null
         viewModelScope.launch {
             try {
-                val success = dbHelper.createNotice(title, message, priority, author, dateStr)
-                if (success) {
+                val notice = Notice(
+                    noticeId = "NOT_${System.currentTimeMillis()}",
+                    propertyId = property.id,
+                    title = title.trim(),
+                    message = message.trim(),
+                    priority = priority,
+                    createdBy = author,
+                    date = dateStr,
+                    targetPropertyId = targetPropertyId
+                )
+                firestoreSync.saveNotice(notice) { success, _ ->
+                    dbHelper.saveNotice(notice)
+                    tenants.filter { it.status == "ACTIVE" }.forEach { tenant ->
+                        firestoreSync.sendNotificationPayload(
+                            targetUserId = tenant.email,
+                            title = "New Notice: ${notice.title}",
+                            body = notice.message,
+                            type = "NOTICE",
+                            targetId = notice.noticeId
+                        )
+                    }
                     loadData()
                     toastMessage = "Notice posted to Notice Board!"
-                } else {
-                    errorMessage = "Failed to post notice."
-                    toastMessage = errorMessage
                 }
             } catch (e: Exception) {
                 errorMessage = "Error: ${e.localizedMessage}"
-                toastMessage = errorMessage
             }
         }
         return true
     }
 
-    fun deleteNotice(noticeId: Long) {
+    fun deleteNotice(noticeId: String) {
         viewModelScope.launch {
             try {
-                val success = dbHelper.deleteNotice(noticeId)
-                if (success) {
+                firestoreSync.deleteNotice(noticeId) {
+                    dbHelper.deleteNotice(noticeId)
                     loadData()
                     toastMessage = "Notice deleted."
-                } else {
-                    errorMessage = "Failed to delete notice."
-                    toastMessage = errorMessage
                 }
             } catch (e: Exception) {
                 errorMessage = "Error: ${e.localizedMessage}"
-                toastMessage = errorMessage
             }
         }
+    }
+
+    fun generateMonthlyRent(month: String, dueDate: String) {
+        val activeTenants = if (tenants.any { it.status == "ACTIVE" }) {
+            tenants.filter { it.status == "ACTIVE" }
+        } else {
+            dbHelper.getAllTenants().filter { it.status == "ACTIVE" }
+        }
+
+        if (activeTenants.isEmpty()) {
+            errorMessage = null
+            toastMessage = "No active tenants found to generate rent for. Please add a tenant first."
+            return
+        }
+
+        errorMessage = null
+        viewModelScope.launch {
+            var generatedCount = 0
+            for (tenant in activeTenants) {
+                val invoiceId = "INV_${tenant.email.replace("@", "_").replace(".", "_")}_${month.replace(" ", "_")}"
+                val rent = Rent(
+                    invoiceId = invoiceId,
+                    propertyId = property.id,
+                    residentEmail = tenant.email,
+                    residentName = tenant.name,
+                    roomNumber = tenant.roomNumber,
+                    amount = if (tenant.monthlyRent.isNotBlank()) tenant.monthlyRent else "6000",
+                    status = "PENDING",
+                    dueDate = dueDate,
+                    month = month,
+                    upiId = property.upiId.ifBlank { "gharsa.pg@upi" },
+                    payeeName = property.payeeName.ifBlank { "GreenLeaf PG Operations" },
+                    createdAt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                )
+                firestoreSync.saveRent(rent) { _, _ -> }
+                dbHelper.saveRent(rent)
+                generatedCount++
+            }
+            toastMessage = "Generated $generatedCount rent invoice(s) for $month."
+            loadData()
+        }
+    }
+
+    fun verifyPayment(paymentId: String, invoiceId: String, isApproved: Boolean, remarks: String? = null) {
+        val newStatus = if (isApproved) "VERIFIED" else "REJECTED"
+        val payment = payments.find { it.paymentId == paymentId } ?: return
+        val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+        val updatedPayment = payment.copy(
+            status = newStatus,
+            verifiedBy = currentUser?.name ?: "Manager",
+            verificationDate = dateStr,
+            remarks = remarks
+        )
+        viewModelScope.launch {
+            firestoreSync.savePayment(updatedPayment) { _, _ ->
+                dbHelper.recordPayment(updatedPayment)
+                firestoreSync.sendNotificationPayload(
+                    targetUserId = payment.residentEmail,
+                    title = "Rent Payment $newStatus",
+                    body = "Your rent payment of ₹${payment.amount} was marked as $newStatus.",
+                    type = "RENT",
+                    targetId = payment.paymentId
+                )
+                toastMessage = "Payment marked as $newStatus."
+                loadData()
+            }
+        }
+    }
+
+    fun recordManualPayment(residentEmail: String, amount: String, month: String, remarks: String) {
+        val tenant = tenants.find { it.email.equals(residentEmail.trim(), ignoreCase = true) }
+        val invoiceId = "INV_${residentEmail.trim().replace("@", "_").replace(".", "_")}_${month.replace(" ", "_")}"
+        val paymentId = "PAY_MANUAL_${System.currentTimeMillis()}"
+        val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+
+        val payment = Payment(
+            paymentId = paymentId,
+            rentId = System.currentTimeMillis(),
+            invoiceId = invoiceId,
+            residentEmail = residentEmail.trim().lowercase(),
+            residentName = tenant?.name ?: residentEmail,
+            propertyId = property.id,
+            amount = amount,
+            transactionRef = "CASH_${System.currentTimeMillis()}",
+            upiId = "MANUAL_CASH",
+            paymentMethod = "MANUAL_CASH",
+            status = "VERIFIED",
+            submissionDate = dateStr,
+            verifiedBy = currentUser?.name ?: "Manager",
+            verificationDate = dateStr,
+            remarks = remarks
+        )
+
+        viewModelScope.launch {
+            firestoreSync.savePayment(payment) { _, _ ->
+                dbHelper.recordPayment(payment)
+                toastMessage = "Manual cash payment of ₹$amount recorded."
+                loadData()
+            }
+        }
+    }
+
+    fun updatePropertyUpi(upiId: String, payeeName: String, contactPhone: String) {
+        val updatedProp = property.copy(
+            upiId = upiId.trim(),
+            payeeName = payeeName.trim(),
+            contactPhone = contactPhone.trim()
+        )
+        viewModelScope.launch {
+            firestoreSync.saveProperty(updatedProp) { _, _ ->
+                dbHelper.updateProperty(updatedProp)
+                property = updatedProp
+                toastMessage = "Property payment settings updated."
+            }
+        }
+    }
+
+    fun logout() {
+        currentUser = null
+        emailInput = ""
+        passwordInput = ""
+        errorMessage = null
+        prefs.edit().clear().apply()
+        toastMessage = "Logged out successfully"
     }
 
     fun clearToast() {
@@ -299,5 +599,19 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearError() {
         errorMessage = null
+    }
+
+    private fun hashPassword(password: String): String {
+        val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(password.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+}
+
+suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->
+    addOnSuccessListener { result ->
+        continuation.resume(result)
+    }
+    addOnFailureListener { exception ->
+        continuation.resumeWithException(exception)
     }
 }

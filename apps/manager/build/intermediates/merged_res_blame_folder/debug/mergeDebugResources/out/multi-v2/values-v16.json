@@ -1,10 +1,10 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.gharsa.manager-mergeDebugResources-53:/values-v16/values-v16.xml",
+            "outputFile": "com.example.gharsa.manager-mergeDebugResources-66:/values-v16/values-v16.xml",
             "map": [
                 {
-                    "source": "C:\\Users\\jiyad\\.gradle\\caches\\9.6.0\\transforms\\4dea59632391aca62e5c666226238e3b\\transformed\\appcompat-1.6.1\\res\\values-v16\\values-v16.xml",
+                    "source": "C:\\Users\\jiyad\\.gradle\\caches\\9.6.0\\transforms\\045397dfc22e95a2652c97efa8b0a9c2\\transformed\\appcompat-1.6.1\\res\\values-v16\\values-v16.xml",
                     "from": {
                         "startLines": "2",
                         "startColumns": "4",

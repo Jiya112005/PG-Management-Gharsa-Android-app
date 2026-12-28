@@ -6,7 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.gharsa.data.DatabaseHelper
+import com.example.gharsa.core.database.DatabaseHelper
+import com.example.gharsa.core.database.FirestoreSyncManager
 import com.example.gharsa.model.Notice
 import com.example.gharsa.model.Rent
 import com.example.gharsa.model.Ticket
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 
 class ResidentViewModel(application: Application) : AndroidViewModel(application) {
     private val dbHelper = DatabaseHelper(application)
+    private val firestoreSync = FirestoreSyncManager(application)
 
     var currentUser by mutableStateOf<ModelUserResponse?>(null)
         private set
@@ -49,11 +51,13 @@ class ResidentViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val tenants = dbHelper.getAllTenants()
-                val residentEmail = tenants.firstOrNull { it.status == "ACTIVE" }?.email ?: "sneha.roy@example.com"
-                val user = dbHelper.getUserByEmail(residentEmail) ?: dbHelper.loginUser("sneha.roy@example.com", "pgSuperSecure99!")
-                if (user != null) {
-                    currentUser = user
-                    loadUserData(user.email)
+                val residentEmail = tenants.firstOrNull { it.status == "ACTIVE" }?.email ?: ""
+                if (residentEmail.isNotBlank()) {
+                    val user = dbHelper.getUserByEmail(residentEmail)
+                    if (user != null && user.role == "RESIDENT") {
+                        currentUser = user
+                        loadUserData(user.email)
+                    }
                 }
             } catch (e: Exception) {
                 // Fallback
@@ -67,12 +71,16 @@ class ResidentViewModel(application: Application) : AndroidViewModel(application
                 val user = dbHelper.loginUser(email, pass)
                 if (user != null) {
                     if (user.role == "RESIDENT") {
-                        currentUser = user
-                        errorMessage = null
-                        loadUserData(user.email)
-                        toastMessage = "Welcome, ${user.name}!"
+                        if (user.status == "DEACTIVATED") {
+                            errorMessage = "Account deactivated. Please contact your property manager."
+                        } else {
+                            currentUser = user
+                            errorMessage = null
+                            loadUserData(user.email)
+                            toastMessage = "Welcome, ${user.name}!"
+                        }
                     } else {
-                        errorMessage = "This app is for Tenants. Please use the Manager app."
+                        errorMessage = "Access Denied: Resident accounts must use the GharSa Resident App."
                     }
                 } else {
                     errorMessage = "Invalid email or password."
@@ -134,29 +142,37 @@ class ResidentViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val email = currentUser?.email ?: return
+        val userName = currentUser?.name ?: ""
+        val roomNum = currentUser?.roomNumber ?: ""
+
+        val ticket = Ticket(
+            ticketId = "TKT_${System.currentTimeMillis()}",
+            residentEmail = email,
+            residentName = userName,
+            roomNumber = roomNum,
+            title = ticketTitle.trim(),
+            description = ticketDescription.trim(),
+            status = "OPEN",
+            date = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+        )
+
         viewModelScope.launch {
-            val success = dbHelper.createTicket(email, ticketTitle.trim(), ticketDescription.trim(), "Today")
-            if (success) {
-                toastMessage = "Maintenance ticket submitted!"
-                showAddTicketDialog = false
-                ticketTitle = ""
-                ticketDescription = ""
-                tickets = dbHelper.getTickets(email)
-            } else {
-                errorMessage = "Failed to create ticket."
-            }
+            dbHelper.createTicket(ticket)
+            firestoreSync.saveTicket(ticket) { _, _ -> }
+            toastMessage = "Maintenance ticket submitted!"
+            showAddTicketDialog = false
+            ticketTitle = ""
+            ticketDescription = ""
+            tickets = dbHelper.getTickets(email)
         }
     }
 
     fun payRent(rentId: Long) {
         val email = currentUser?.email ?: return
         viewModelScope.launch {
-            val success = dbHelper.payRent(rentId)
-            if (success) {
-                toastMessage = "Rent payment completed!"
+            firestoreSync.payRent(rentId) { _ ->
                 rents = dbHelper.getRents(email)
-            } else {
-                errorMessage = "Failed to pay rent."
+                toastMessage = "Rent payment updated!"
             }
         }
     }
@@ -165,16 +181,6 @@ class ResidentViewModel(application: Application) : AndroidViewModel(application
         currentUser = null
         errorMessage = null
         toastMessage = "Logged out"
-    }
-
-    fun setCurrentUser(email: String) {
-        viewModelScope.launch {
-            val user = dbHelper.getUserByEmail(email)
-            if (user != null) {
-                currentUser = user
-                loadUserData(user.email)
-            }
-        }
     }
 
     fun clearToast() {

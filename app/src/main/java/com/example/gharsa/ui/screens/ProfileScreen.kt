@@ -29,7 +29,7 @@ fun ProfileScreen(viewModel: AuthViewModel, onBack: () -> Unit) {
 
     var name by remember { mutableStateOf(viewModel.currentUserName) }
     var mobile by remember { mutableStateOf(viewModel.currentUserMobile) }
-    var roomNumber by remember { mutableStateOf(viewModel.currentRoomNumber) }
+    var emergencyContact by remember { mutableStateOf(viewModel.currentUserEmergencyContact) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -88,9 +88,13 @@ fun ProfileScreen(viewModel: AuthViewModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // Full Name (Editable)
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { name = it },
+                        onValueChange = {
+                            name = it
+                            errorMsg = null
+                        },
                         label = { Text("Full Name") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
@@ -98,6 +102,7 @@ fun ProfileScreen(viewModel: AuthViewModel, onBack: () -> Unit) {
                         singleLine = true
                     )
 
+                    // Email (Read Only - Managed by Auth)
                     OutlinedTextField(
                         value = viewModel.currentUserEmail,
                         onValueChange = {},
@@ -113,29 +118,57 @@ fun ProfileScreen(viewModel: AuthViewModel, onBack: () -> Unit) {
                         )
                     )
 
+                    // Mobile Number (Editable)
                     OutlinedTextField(
                         value = mobile,
-                        onValueChange = { mobile = it },
-                        label = { Text("Mobile Number") },
+                        onValueChange = {
+                            mobile = it
+                            errorMsg = null
+                        },
+                        label = { Text("Mobile Phone Number") },
                         leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true
                     )
 
+                    // Emergency Contact (Editable)
                     OutlinedTextField(
-                        value = roomNumber,
-                        onValueChange = { roomNumber = it },
-                        label = { Text("Room Number") },
-                        leadingIcon = { Icon(Icons.Default.MeetingRoom, contentDescription = null) },
+                        value = emergencyContact,
+                        onValueChange = {
+                            emergencyContact = it
+                            errorMsg = null
+                        },
+                        label = { Text("Emergency Contact Phone") },
+                        leadingIcon = { Icon(Icons.Default.ContactPhone, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true
                     )
 
+                    // Room Assignment (Read Only - Managed by Owner)
+                    OutlinedTextField(
+                        value = "Room ${viewModel.currentRoomNumber}",
+                        onValueChange = {},
+                        label = { Text("Room Assignment (Managed by Owner)") },
+                        leadingIcon = { Icon(Icons.Default.MeetingRoom, contentDescription = null) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
+                        enabled = false,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                            disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
+
+                    // Password (Editable)
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it },
+                        onValueChange = {
+                            password = it
+                            errorMsg = null
+                        },
                         label = { Text("New Password (optional)") },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                         trailingIcon = {
@@ -169,19 +202,21 @@ fun ProfileScreen(viewModel: AuthViewModel, onBack: () -> Unit) {
 
                     Button(
                         onClick = {
-                            if (name.isBlank() || mobile.isBlank()) {
-                                errorMsg = "Name and mobile number cannot be empty."
+                            if (name.isBlank()) {
+                                errorMsg = "Full Name cannot be empty."
+                            } else if (mobile.isBlank() || mobile.length < 10) {
+                                errorMsg = "Please enter a valid 10-digit mobile number."
                             } else {
                                 errorMsg = null
                                 isSaving = true
                                 viewModel.updateProfile(
                                     name = name,
                                     mobile = mobile,
-                                    roomNumber = roomNumber,
+                                    emergencyContact = emergencyContact,
                                     pass = password,
                                     onSuccess = {
                                         isSaving = false
-                                        viewModel.showToast("Profile updated successfully in MySQL!")
+                                        viewModel.showToast("Profile updated successfully!")
                                         onBack()
                                     },
                                     onError = { err ->

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "337777795311",
+    "project_id": "ghar-sa-pg-management",
+    "storage_bucket": "ghar-sa-pg-management.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:337777795311:android:b7861ab86c12911866bb1a",
+        "android_client_info": {
+          "package_name": "com.example.gharsa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAkjpp0BdNEa_QIo5eWxKSWmOH9dowFyMs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

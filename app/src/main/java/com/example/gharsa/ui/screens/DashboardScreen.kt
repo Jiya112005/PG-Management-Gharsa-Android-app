@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.gharsa.model.UserRole
@@ -49,11 +51,77 @@ fun DashboardScreen(
     var showTicketDialog by remember { mutableStateOf(false) }
     var ticketTitle by remember { mutableStateOf("") }
     var ticketDesc by remember { mutableStateOf("") }
+    var selectedTicketForDetails by remember { mutableStateOf<com.example.gharsa.model.Ticket?>(null) }
 
     var showPostNoticeDialog by remember { mutableStateOf(false) }
     var noticeTitle by remember { mutableStateOf("") }
     var noticeMessage by remember { mutableStateOf("") }
     var noticePriority by remember { mutableStateOf("NORMAL") }
+    var showUploadProofDialog by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("gharsa_resident_prefs", android.content.Context.MODE_PRIVATE) }
+
+    val activeRent = viewModel.rents.firstOrNull() ?: com.example.gharsa.model.Rent(
+        id = System.currentTimeMillis(),
+        invoiceId = "INV_CURRENT_${viewModel.currentUserEmail}",
+        propertyId = viewModel.currentPropertyId,
+        residentEmail = viewModel.currentUserEmail,
+        residentName = viewModel.currentUserName,
+        roomNumber = viewModel.currentRoomNumber,
+        amount = "6000",
+        status = "PENDING",
+        dueDate = "05th of Month",
+        month = "Current Month",
+        upiId = viewModel.property.upiId.ifBlank { "gharsa.pg@upi" },
+        payeeName = viewModel.property.payeeName.ifBlank { "GreenLeaf PG Operations" }
+    )
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        prefs.edit().putBoolean("storage_permission_asked", true).apply()
+        downloadFeeReceiptPdf(
+            context = context,
+            tenantName = viewModel.currentUserName,
+            roomNumber = viewModel.currentRoomNumber,
+            amount = activeRent.amount,
+            month = activeRent.month
+        )
+        viewModel.showToast("Fee receipt PDF saved to Downloads folder!")
+    }
+
+    val handleDownloadReceipt: () -> Unit = {
+        val askedBefore = prefs.getBoolean("storage_permission_asked", false)
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q && !askedBefore) {
+            val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+            if (!hasPermission) {
+                storagePermissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                downloadFeeReceiptPdf(
+                    context = context,
+                    tenantName = viewModel.currentUserName,
+                    roomNumber = viewModel.currentRoomNumber,
+                    amount = activeRent.amount,
+                    month = activeRent.month
+                )
+                viewModel.showToast("Fee receipt PDF saved to Downloads folder!")
+            }
+        } else {
+            downloadFeeReceiptPdf(
+                context = context,
+                tenantName = viewModel.currentUserName,
+                roomNumber = viewModel.currentRoomNumber,
+                amount = activeRent.amount,
+                month = activeRent.month
+            )
+            viewModel.showToast("Fee receipt PDF saved to Downloads folder!")
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.loadUserData()
@@ -242,9 +310,8 @@ fun DashboardScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         shadowElevation = 1.dp
                     ) {
-                        val rent = viewModel.rents.firstOrNull()
-                        val rentAmount = rent?.amount ?: "6000"
-                        val isPaid = rent?.status == "PAID"
+                        val rentAmount = activeRent.amount
+                        val isPaid = activeRent.status == "PAID" || activeRent.status == "VERIFIED"
 
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -254,7 +321,7 @@ fun DashboardScreen(
                                 }
                                 Surface(shape = CircleShape, color = if (isPaid) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer) {
                                     Text(
-                                        text = rent?.status ?: "DUE",
+                                        text = activeRent.status,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -265,27 +332,44 @@ fun DashboardScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(text = "₹$rentAmount / month (Includes Wi-Fi, Water & Electricity)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.height(12.dp))
-                            if (rent != null && rent.status != "PAID") {
-                                Button(
-                                    onClick = { viewModel.payRent(rent.id) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                                ) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondary, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = "Pay Rent ₹$rentAmount Now", color = MaterialTheme.colorScheme.onSecondary)
+
+                            if (!isPaid) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            viewModel.initiateUpiPayment(activeRent, context) { payment ->
+                                                viewModel.showToast("UPI Payment attempt ${payment.transactionRef} created. Please submit proof if paying offline.")
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                                    ) {
+                                        Icon(Icons.Default.Payment, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondary, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(text = "Pay Rent ₹$rentAmount via UPI", color = MaterialTheme.colorScheme.onSecondary)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { showUploadProofDialog = true },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(text = "Upload Payment Receipt Proof")
+                                    }
                                 }
                             } else {
                                 Button(
-                                    onClick = { viewModel.showToast("Fee receipt downloaded successfully.") },
+                                    onClick = handleDownloadReceipt,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                                 ) {
                                     Icon(Icons.Default.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = "Download Fee Receipt", color = MaterialTheme.colorScheme.primary)
+                                    Text(text = "Download Fee Receipt PDF", color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -341,6 +425,7 @@ fun DashboardScreen(
                             } else {
                                 viewModel.tickets.forEachIndexed { index, ticket ->
                                     ListItem(
+                                        modifier = Modifier.clickable { selectedTicketForDetails = ticket },
                                         headlineContent = { Text(ticket.title) },
                                         supportingContent = { Text("${ticket.description} • ${ticket.date}") },
                                         trailingContent = {
@@ -620,6 +705,34 @@ fun DashboardScreen(
                 )
             }
 
+            // Upload Payment Proof Dialog
+            if (showUploadProofDialog) {
+                com.example.gharsa.ui.components.MediaCaptureDialog(
+                    title = "Upload Payment Receipt / Proof",
+                    onDismiss = { showUploadProofDialog = false },
+                    onMediaSelected = { uri, type ->
+                        viewModel.submitPaymentProof("PAY_${System.currentTimeMillis()}", uri.toString(), type)
+                        showUploadProofDialog = false
+                    }
+                )
+            }
+
+            // Ticket Detail Dialog
+            if (selectedTicketForDetails != null) {
+                TicketDetailDialog(
+                    ticket = selectedTicketForDetails!!,
+                    onDismiss = { selectedTicketForDetails = null },
+                    onEdit = { ticketId, newTitle, newDesc, category ->
+                        viewModel.editTicket(ticketId, newTitle, newDesc, category)
+                        selectedTicketForDetails = null
+                    },
+                    onCancel = { ticketId ->
+                        viewModel.cancelTicket(ticketId)
+                        selectedTicketForDetails = null
+                    }
+                )
+            }
+
             // Toast Snackbar Overlay
             AnimatedVisibility(
                 visible = viewModel.toastMessage != null,
@@ -713,4 +826,101 @@ private fun downloadFeeReceiptPdf(context: android.content.Context, tenantName: 
     } catch (e: Exception) {
         e.printStackTrace()
     }
+}
+
+@Composable
+fun TicketDetailDialog(
+    ticket: com.example.gharsa.model.Ticket,
+    onDismiss: () -> Unit,
+    onEdit: (ticketId: String, newTitle: String, newDesc: String, category: String) -> Unit,
+    onCancel: (ticketId: String) -> Unit
+) {
+    var isEditing by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf(ticket.title) }
+    var desc by remember { mutableStateOf(ticket.description) }
+    var category by remember { mutableStateOf(ticket.category) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(if (isEditing) "Edit Ticket" else ticket.title, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!isEditing) {
+                    Text("Category: ${ticket.category}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("Description: ${ticket.description}", fontSize = 14.sp)
+                    Text("Submitted Date: ${ticket.date}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Status: ${ticket.status}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+
+                    if (!ticket.managerRemarks.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text("Manager Remarks:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text(ticket.managerRemarks!!, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                    }
+
+                    if (ticket.status != "OPEN") {
+                        Text("Note: This ticket is currently being processed by management and cannot be modified or cancelled.", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Title") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text("Description") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!isEditing) {
+                    if (ticket.status == "OPEN") {
+                        Button(onClick = { isEditing = true }) {
+                            Text("Edit")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onCancel(if (ticket.ticketId.isNotBlank()) ticket.ticketId else ticket.id.toString())
+                                onDismiss()
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text("Cancel Ticket")
+                        }
+                    } else {
+                        Button(onClick = onDismiss) {
+                            Text("Close")
+                        }
+                    }
+                } else {
+                    Button(onClick = {
+                        onEdit(if (ticket.ticketId.isNotBlank()) ticket.ticketId else ticket.id.toString(), title, desc, category)
+                        onDismiss()
+                    }) {
+                        Text("Save Changes")
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }

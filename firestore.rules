@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.token.email)).data;
+    }
+
+    function isManager() {
+      return isAuthenticated() &&
+        (getUserData().role == "MANAGER" || request.auth.token.email == "manager.rajesh@gharsa.in");
+    }
+
+    function isOwner(email) {
+      return isAuthenticated() && (request.auth.token.email.lower() == email.lower());
+    }
+
+    // Users Collection
+    match /users/{email} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(email) || isManager();
+    }
+
+    // Properties Collection
+    match /properties/{propertyId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+
+    // Tenants Collection
+    match /tenants/{email} {
+      allow read: if isAuthenticated() && (isOwner(email) || isManager());
+      allow write: if isManager() || isOwner(email);
+    }
+
+    // Rooms Collection
+    match /rooms/{roomId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+
+    // Tickets Collection
+    match /tickets/{ticketId} {
+      allow read: if isAuthenticated() && (resource.data.residentEmail == request.auth.token.email || isManager());
+      allow create: if isAuthenticated() && (request.resource.data.residentEmail == request.auth.token.email || isManager());
+      allow update, delete: if isAuthenticated() && (resource.data.residentEmail == request.auth.token.email || isManager());
+    }
+
+    // Rents Collection
+    match /rents/{invoiceId} {
+      allow read: if isAuthenticated() && (resource.data.residentEmail == request.auth.token.email || isManager());
+      allow write: if isManager();
+    }
+
+    // Payments Collection
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated() && (resource.data.residentEmail == request.auth.token.email || isManager());
+      allow create: if isAuthenticated() && (request.resource.data.residentEmail == request.auth.token.email || isManager());
+      allow update, delete: if isManager();
+    }
+
+    // Notices Collection
+    match /notices/{noticeId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+
+    // FCM Notification Tokens Collection
+    match /notificationTokens/{userId} {
+      allow read, write: if isAuthenticated() && (isOwner(userId) || isManager());
+    }
+  }
+}

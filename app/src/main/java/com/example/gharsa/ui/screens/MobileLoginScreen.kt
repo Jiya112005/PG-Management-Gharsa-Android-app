@@ -1,5 +1,6 @@
 package com.example.gharsa.ui.screens
 
+import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,7 +19,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.gharsa.viewmodel.AuthViewModel
@@ -28,17 +31,30 @@ import kotlinx.coroutines.delay
 @Composable
 fun MobileLoginScreen(viewModel: AuthViewModel, onBackToEmailLogin: () -> Unit) {
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
+    val activity = context as? Activity
 
+    var countryCode by remember { mutableStateOf("+91") }
     var mobileInput by remember { mutableStateOf("") }
     var otpInput by remember { mutableStateOf("") }
     var otpSent by remember { mutableStateOf(false) }
-    var demoOtpHint by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var countdownTimer by remember { mutableIntStateOf(60) }
+
+    LaunchedEffect(otpSent) {
+        if (otpSent) {
+            countdownTimer = 60
+            while (countdownTimer > 0) {
+                delay(1000L)
+                countdownTimer--
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Sign In with Mobile & OTP", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                title = { Text("Firebase Phone OTP Sign In", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
                 navigationIcon = {
                     IconButton(onClick = onBackToEmailLogin) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Email Login")
@@ -63,7 +79,7 @@ fun MobileLoginScreen(viewModel: AuthViewModel, onBackToEmailLogin: () -> Unit) 
                     .padding(horizontal = 16.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Brand & Mascot Header Section
+                // Header Logo
                 Box(
                     modifier = Modifier
                         .size(80.dp)
@@ -93,8 +109,8 @@ fun MobileLoginScreen(viewModel: AuthViewModel, onBackToEmailLogin: () -> Unit) 
                 }
 
                 Text(
-                    text = "GharSa Mobile",
-                    fontSize = 32.sp,
+                    text = "GharSa Mobile Auth",
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -106,7 +122,7 @@ fun MobileLoginScreen(viewModel: AuthViewModel, onBackToEmailLogin: () -> Unit) 
                 ) {
                     Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
                     Text(
-                        text = "Instant SMS OTP Authentication",
+                        text = "Official Firebase Phone Authentication",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.secondary
@@ -114,68 +130,75 @@ fun MobileLoginScreen(viewModel: AuthViewModel, onBackToEmailLogin: () -> Unit) 
                     Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
                 }
 
-                // Welcome Editorial Message
                 Text(
-                    text = "Quick Mobile Sign-In",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Enter your registered mobile number to receive a 4-digit secure OTP",
+                    text = if (!otpSent) "Enter your registered 10-digit mobile number" else "Enter the 6-digit SMS verification code",
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 24.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    modifier = Modifier.padding(bottom = 24.dp),
+                    textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Mobile Login Form
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Mobile Number Field
-                    OutlinedTextField(
-                        value = mobileInput,
-                        onValueChange = {
-                            mobileInput = it
-                            errorMsg = null
-                        },
-                        label = { Text("Mobile Number (10 digits)") },
-                        leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true,
-                        enabled = !otpSent
-                    )
+                    if (!otpSent) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = countryCode,
+                                onValueChange = { countryCode = it },
+                                label = { Text("Code") },
+                                modifier = Modifier.width(90.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true
+                            )
 
-                    if (otpSent) {
+                            OutlinedTextField(
+                                value = mobileInput,
+                                onValueChange = {
+                                    mobileInput = it.take(10)
+                                    errorMsg = null
+                                },
+                                label = { Text("Mobile Number (10 digits)") },
+                                leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true
+                            )
+                        }
+                    } else {
                         OutlinedTextField(
                             value = otpInput,
                             onValueChange = {
-                                otpInput = it
+                                otpInput = it.take(6)
                                 errorMsg = null
                             },
-                            label = { Text("Enter 4-digit OTP code") },
+                            label = { Text("Enter 6-digit SMS OTP code") },
                             leadingIcon = { Icon(Icons.Default.LockClock, contentDescription = null, tint = MaterialTheme.colorScheme.secondary) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true
                         )
 
-                        if (demoOtpHint.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Icon(Icons.Default.Sms, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
                                 Text(
-                                    text = "💡 Demo OTP code sent: $demoOtpHint",
-                                    modifier = Modifier.padding(10.dp),
+                                    text = "SMS OTP sent to $countryCode $mobileInput via Firebase",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -202,16 +225,18 @@ fun MobileLoginScreen(viewModel: AuthViewModel, onBackToEmailLogin: () -> Unit) 
                     if (!otpSent) {
                         Button(
                             onClick = {
-                                if (mobileInput.isBlank() || mobileInput.length < 10) {
+                                val cleanNum = mobileInput.trim()
+                                if (cleanNum.length < 10) {
                                     errorMsg = "Please enter a valid 10-digit mobile number."
+                                } else if (activity == null) {
+                                    errorMsg = "Activity context unavailable."
                                 } else {
                                     errorMsg = null
-                                    viewModel.sendOtp(
-                                        mobile = mobileInput.trim(),
-                                        onSuccess = { otp ->
+                                    viewModel.sendPhoneAuthOtp(
+                                        mobile = "$countryCode$cleanNum",
+                                        activity = activity,
+                                        onCodeSent = {
                                             otpSent = true
-                                            demoOtpHint = otp
-                                            viewModel.showToast("OTP sent to $mobileInput")
                                         },
                                         onError = { err ->
                                             errorMsg = err
@@ -223,22 +248,30 @@ fun MobileLoginScreen(viewModel: AuthViewModel, onBackToEmailLogin: () -> Unit) 
                                 .fillMaxWidth()
                                 .height(56.dp),
                             shape = RoundedCornerShape(28.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                            enabled = !viewModel.isLoading
                         ) {
-                            Text(text = "Send Secure OTP", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                            if (viewModel.isLoading) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
+                            } else {
+                                Text(text = "Send SMS OTP via Firebase", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimary)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                            }
                         }
                     } else {
                         Button(
                             onClick = {
-                                if (otpInput.length < 4) {
-                                    errorMsg = "Please enter the 4-digit OTP."
+                                if (otpInput.length < 6) {
+                                    errorMsg = "Please enter the complete 6-digit OTP code."
+                                } else if (activity == null) {
+                                    errorMsg = "Activity context unavailable."
                                 } else {
                                     errorMsg = null
-                                    viewModel.verifyOtpAndLogin(
-                                        mobile = mobileInput.trim(),
-                                        otp = otpInput.trim(),
+                                    viewModel.verifyPhoneAuthOtp(
+                                        mobile = "$countryCode$mobileInput",
+                                        otpCode = otpInput.trim(),
+                                        activity = activity,
                                         onError = { err ->
                                             errorMsg = err
                                         }
@@ -249,38 +282,67 @@ fun MobileLoginScreen(viewModel: AuthViewModel, onBackToEmailLogin: () -> Unit) 
                                 .fillMaxWidth()
                                 .height(56.dp),
                             shape = RoundedCornerShape(28.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                            enabled = !viewModel.isLoading
                         ) {
                             if (viewModel.isLoading) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onSecondary)
                             } else {
-                                Text(text = "Verify & Login", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondary)
+                                Text(text = "Verify OTP & Sign In", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondary)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondary)
                             }
                         }
 
-                        TextButton(
-                            onClick = {
-                                otpSent = false
-                                otpInput = ""
-                            },
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = "Resend OTP / Change Number", fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
+                            TextButton(
+                                onClick = {
+                                    if (countdownTimer == 0 && activity != null) {
+                                        viewModel.sendPhoneAuthOtp(
+                                            mobile = "$countryCode$mobileInput",
+                                            activity = activity,
+                                            onCodeSent = {
+                                                otpSent = true
+                                            },
+                                            onError = { err ->
+                                                errorMsg = err
+                                            }
+                                        )
+                                    }
+                                },
+                                enabled = countdownTimer == 0
+                            ) {
+                                Text(
+                                    text = if (countdownTimer > 0) "Resend OTP in ${countdownTimer}s" else "Resend SMS OTP",
+                                    fontSize = 13.sp,
+                                    color = if (countdownTimer == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                )
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    otpSent = false
+                                    otpInput = ""
+                                    errorMsg = null
+                                }
+                            ) {
+                                Text(text = "Change Number", fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
+                            }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Switch back to Email Login
                 TextButton(onClick = onBackToEmailLogin) {
                     Text(text = "Or sign in with Email & Password", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
                 }
             }
 
-            // Toast Snackbar Overlay
             AnimatedVisibility(
                 visible = viewModel.toastMessage != null,
                 modifier = Modifier

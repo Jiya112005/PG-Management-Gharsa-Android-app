@@ -1,10 +1,10 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.gharsa.manager-mergeDebugResources-53:/values-w600dp-land-v13/values-w600dp-land-v13.xml",
+            "outputFile": "com.example.gharsa.manager-mergeDebugResources-66:/values-w600dp-land-v13/values-w600dp-land-v13.xml",
             "map": [
                 {
-                    "source": "C:\\Users\\jiyad\\.gradle\\caches\\9.6.0\\transforms\\924332bb22d05d39b3a372de92e6eb1c\\transformed\\material-1.10.0\\res\\values-w600dp-land-v13\\values-w600dp-land-v13.xml",
+                    "source": "C:\\Users\\jiyad\\.gradle\\caches\\9.6.0\\transforms\\f9d7cc0e86f94977284548e00ed1c9a5\\transformed\\material-1.10.0\\res\\values-w600dp-land-v13\\values-w600dp-land-v13.xml",
                     "from": {
                         "startLines": "2",
                         "startColumns": "4",
