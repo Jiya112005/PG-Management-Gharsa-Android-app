@@ -124,6 +124,13 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
             if (currentUser != null) {
                 firestoreSync.listenToUserNotifications(currentUser!!.email) { item ->
                     toastMessage = "🔔 ${item.title}: ${item.body}"
+                    com.example.gharsa.manager.notifications.GharSaFirebaseMessagingService.sendLocalNotification(
+                        context = getApplication(),
+                        title = item.title,
+                        body = item.body,
+                        type = item.type,
+                        targetId = item.targetId ?: ""
+                    )
                 }
             }
         }
@@ -302,6 +309,13 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
                 firestoreSync.saveTenant(tenant) { success, err ->
                     if (success) {
                         dbHelper.saveTenant(tenant)
+                        firestoreSync.sendNotificationPayload(
+                            targetUserId = cleanEmail,
+                            title = "Welcome to GharSa PG!",
+                            body = "You have been assigned Room $trimmedRoom ($trimmedBed). Monthly Rent: ₹$rent.",
+                            type = "GENERAL",
+                            targetId = cleanEmail
+                        )
                         loadData()
                         toastMessage = "Tenant $name added successfully! Credentials: $cleanEmail / tenant123"
                     } else {
@@ -325,6 +339,13 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
                     dbHelper.softDeactivateTenant(email)
                 }
                 firestoreSync.setTenantStatus(email, status) { success ->
+                    firestoreSync.sendNotificationPayload(
+                        targetUserId = email,
+                        title = "Account Status Updated",
+                        body = "Your PG resident account status has been updated to $status.",
+                        type = "GENERAL",
+                        targetId = email
+                    )
                     if (success) {
                         toastMessage = "Tenant status updated to $status!"
                         loadData()
@@ -503,6 +524,13 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
                 )
                 firestoreSync.saveRent(rent) { _, _ -> }
                 dbHelper.saveRent(rent)
+                firestoreSync.sendNotificationPayload(
+                    targetUserId = tenant.email,
+                    title = "New Rent Invoice ($month)",
+                    body = "Monthly rent invoice of ₹${rent.amount} generated. Due on ${dueDate}.",
+                    type = "RENT",
+                    targetId = rent.invoiceId
+                )
                 generatedCount++
             }
             toastMessage = "Generated $generatedCount rent invoice(s) for $month."
@@ -563,6 +591,13 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             firestoreSync.savePayment(payment) { _, _ ->
                 dbHelper.recordPayment(payment)
+                firestoreSync.sendNotificationPayload(
+                    targetUserId = residentEmail,
+                    title = "Rent Payment Recorded",
+                    body = "Manual cash payment of ₹$amount for $month has been recorded & verified.",
+                    type = "RENT",
+                    targetId = payment.paymentId
+                )
                 toastMessage = "Manual cash payment of ₹$amount recorded."
                 loadData()
             }

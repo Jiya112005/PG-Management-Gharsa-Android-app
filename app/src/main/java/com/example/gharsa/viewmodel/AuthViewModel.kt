@@ -673,6 +673,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         firestoreSync.listenToRents(currentUserEmail) { rents = it }
         firestoreSync.listenToUserNotifications(currentUserEmail) { item ->
             showToast("🔔 ${item.title}: ${item.body}")
+            com.example.gharsa.notifications.GharSaFirebaseMessagingService.sendLocalNotification(
+                context = getApplication(),
+                title = item.title,
+                body = item.body,
+                type = item.type,
+                targetId = item.targetId ?: ""
+            )
         }
     }
 
@@ -721,6 +728,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             firestoreSync.saveTicket(updatedTicket) { _, _ -> }
             dbHelper.updateTicket(updatedTicket)
+            firestoreSync.sendNotificationPayload(
+                targetUserId = property.managerEmail.ifBlank { "manager.rajesh@gharsa.in" },
+                title = "Ticket Details Updated",
+                body = "$currentUserName updated details for ticket '${updatedTicket.title}'.",
+                type = "TICKET",
+                targetId = ticketId
+            )
             showToast("Ticket updated successfully!")
             loadUserData()
         }
@@ -736,6 +750,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             firestoreSync.saveTicket(cancelledTicket) { _, _ -> }
             dbHelper.updateTicket(cancelledTicket)
+            firestoreSync.sendNotificationPayload(
+                targetUserId = property.managerEmail.ifBlank { "manager.rajesh@gharsa.in" },
+                title = "Ticket Cancelled",
+                body = "$currentUserName cancelled maintenance ticket '${cancelledTicket.title}'.",
+                type = "TICKET",
+                targetId = ticketId
+            )
             showToast("Ticket cancelled.")
             loadUserData()
         }
