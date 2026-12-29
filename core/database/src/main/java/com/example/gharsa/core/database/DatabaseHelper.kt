@@ -949,7 +949,15 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(KEY_TICKET_STAFF, ticket.assignedStaff)
             put(KEY_TICKET_REMARKS, ticket.managerRemarks)
         }
-        return db.update(TABLE_TICKETS, cv, "$KEY_TICKET_ID_STR=?", arrayOf(ticket.ticketId)) > 0
+        return db.update(TABLE_TICKETS, cv, "$KEY_TICKET_ID_STR=? OR $KEY_ID=?", arrayOf(ticket.ticketId, ticket.ticketId)) > 0
+    }
+
+    fun updateTicketStatus(ticketId: String, newStatus: String): Boolean {
+        val db = this.writableDatabase
+        val cv = ContentValues().apply {
+            put(KEY_TICKET_STATUS, newStatus)
+        }
+        return db.update(TABLE_TICKETS, cv, "$KEY_TICKET_ID_STR=? OR $KEY_ID=?", arrayOf(ticketId, ticketId)) > 0
     }
 
     // --- Rents & Payments ---

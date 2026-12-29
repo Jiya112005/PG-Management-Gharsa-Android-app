@@ -236,28 +236,46 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateTicketStatus(ticketId: String, newStatus: String, remarks: String? = null) {
-        val ticket = tickets.find { it.ticketId == ticketId || it.id.toString() == ticketId }
+        val targetTicket = tickets.find { it.ticketId.equals(ticketId, ignoreCase = true) || it.id.toString() == ticketId }
+        val targetEmail = targetTicket?.residentEmail ?: ""
+        val targetTitle = targetTicket?.title ?: "Maintenance Issue"
+
+        // 1. Instantly update in-memory list so screen never flashes empty
+        tickets = tickets.map { t ->
+            if (t.ticketId.equals(ticketId, ignoreCase = true) || t.id.toString() == ticketId) {
+                t.copy(status = newStatus)
+            } else {
+                t
+            }
+        }
+
+        // 2. Instantly update local SQLite database
+        dbHelper.updateTicketStatus(ticketId, newStatus)
+        if (targetTicket != null) {
+            dbHelper.updateTicket(targetTicket.copy(status = newStatus))
+        }
+
+        // 3. Instantly send notification payload to Resident
+        if (targetEmail.isNotBlank()) {
+            firestoreSync.sendNotificationPayload(
+                targetUserId = targetEmail.trim().lowercase(),
+                title = "Ticket $newStatus",
+                body = "Your ticket '$targetTitle' status was updated to $newStatus.",
+                type = "TICKET",
+                targetId = ticketId
+            )
+        }
+
+        toastMessage = "Ticket marked as $newStatus"
+
+        // 4. Update Cloud Firestore
         viewModelScope.launch {
             try {
                 firestoreSync.updateTicketStatus(ticketId, newStatus) { success ->
-                    if (success) {
-                        if (ticket != null) {
-                            firestoreSync.sendNotificationPayload(
-                                targetUserId = ticket.residentEmail,
-                                title = "Ticket Status Updated",
-                                body = "Your ticket '${ticket.title}' status was updated to $newStatus.",
-                                type = "TICKET",
-                                targetId = ticketId
-                            )
-                        }
-                        toastMessage = "Ticket status updated to $newStatus"
-                        loadData()
-                    } else {
-                        errorMessage = "Failed to update ticket status."
-                    }
+                    loadData()
                 }
             } catch (e: Exception) {
-                errorMessage = "Error: ${e.localizedMessage}"
+                // Local DB and resident notification already dispatched
             }
         }
     }

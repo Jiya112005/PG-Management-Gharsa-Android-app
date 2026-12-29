@@ -352,10 +352,39 @@ class FirestoreSyncManager(context: Context? = null) {
     }
 
     fun updateTicketStatus(ticketId: String, newStatus: String, onResult: (Boolean) -> Unit) {
-        firestore.collection("tickets").document(ticketId)
+        val cleanId = ticketId.trim()
+        firestore.collection("tickets").document(cleanId)
             .update("status", newStatus)
             .addOnSuccessListener { onResult(true) }
-            .addOnFailureListener { onResult(false) }
+            .addOnFailureListener {
+                firestore.collection("tickets")
+                    .whereEqualTo("ticketId", cleanId)
+                    .get()
+                    .addOnSuccessListener { query ->
+                        if (!query.isEmpty) {
+                            for (doc in query.documents) {
+                                doc.reference.update("status", newStatus)
+                            }
+                            onResult(true)
+                        } else {
+                            firestore.collection("tickets")
+                                .get()
+                                .addOnSuccessListener { allDocs ->
+                                    var matched = false
+                                    for (doc in allDocs.documents) {
+                                        val tid = doc.getString("ticketId") ?: doc.id
+                                        if (tid.equals(cleanId, ignoreCase = true)) {
+                                            doc.reference.update("status", newStatus)
+                                            matched = true
+                                        }
+                                    }
+                                    onResult(matched)
+                                }
+                                .addOnFailureListener { onResult(false) }
+                        }
+                    }
+                    .addOnFailureListener { onResult(false) }
+            }
     }
 
     fun saveRoom(room: Room, onResult: (Boolean, String?) -> Unit) {
