@@ -74,12 +74,12 @@
 39-->INJECTED
 40        android:fullBackupContent="@xml/backup_rules"
 40-->D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:15:9-54
-41        android:icon="@android:drawable/ic_menu_manage"
-41-->D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:16:9-56
+41        android:icon="@mipmap/ic_launcher"
+41-->D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:16:9-43
 42        android:label="GharSa Manager"
 42-->D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:17:9-39
-43        android:roundIcon="@android:drawable/ic_menu_manage"
-43-->D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:18:9-61
+43        android:roundIcon="@mipmap/ic_launcher_round"
+43-->D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:18:9-54
 44        android:supportsRtl="true"
 44-->D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:19:9-35
 45        android:theme="@style/Theme.Gharsa"

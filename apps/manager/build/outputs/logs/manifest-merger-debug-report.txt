@@ -249,9 +249,9 @@ MERGED from [com.google.android.datatransport:transport-runtime:3.1.9] C:\Users\
 	android:fullBackupContent
 		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:15:9-54
 	android:roundIcon
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:18:9-61
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:18:9-54
 	android:icon
-		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:16:9-56
+		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:16:9-43
 	android:allowBackup
 		ADDED from D:\MAD Project\apps\manager\src\main\AndroidManifest.xml:13:9-35
 	android:theme

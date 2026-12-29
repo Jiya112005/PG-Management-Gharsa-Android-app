@@ -1,6 +1,11 @@
 com.example.gharsa.manager
 color black
 color white
+drawable ic_launcher_background
+drawable ic_launcher_foreground
+drawable ic_notification_gharsa
+mipmap ic_launcher
+mipmap ic_launcher_round
 string app_name
 string gcm_defaultSenderId
 string google_api_key
